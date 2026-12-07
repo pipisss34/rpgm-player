@@ -297,7 +297,8 @@
         if (t === undefined || t === orig) return orig;
         if (S.wrap && curWin) {
           try {
-            var nl = curWin.newLineX ? curWin.newLineX() : 0;
+            var nl = 0;
+            try { nl = curWin.newLineX ? (curWin.newLineX({ rtl: false, index: 0, x: 0 }) || 0) : 0; } catch (e0) { nl = 4; }
             t = wrapText(t, curWin, curWin.contents.width - nl - 8);
           } catch (e) { log('wrap: ' + e); }
         }
@@ -435,6 +436,46 @@
       var lh = typeof win.lineHeight === 'function' ? win.lineHeight() : 36;
       return win.contents.height >= lh * 1.5;
     }
+    function wordNeed(win, text, idx) {
+      var c = text.charAt(idx);
+      var prev = idx > 0 ? text.charAt(idx - 1) : ' ';
+      var start = prev === ' ' || prev === '\n' || c.charCodeAt(0) >= 0x2E80;
+      if (!start) return win.textWidth(c);
+      var j = idx + 1;
+      while (j < text.length && j - idx < 40) {
+        var d = text.charAt(j);
+        if (d === ' ' || d === '\n' || d === '\x1b' || d.charCodeAt(0) >= 0x2E80 || c.charCodeAt(0) >= 0x2E80) break;
+        j++;
+      }
+      return win.textWidth(text.substring(idx, j));
+    }
+
+    // MZ: tidak ada processNormalCharacter; teks menumpuk di ts.buffer lalu digambar oleh flushTextState
+    var origPC = WB.processCharacter;
+    if (!WB.processNormalCharacter && origPC && typeof WB.flushTextState === 'function') {
+      WB.processCharacter = function (ts) {
+        if (S.on && S.wrap && ts && typeof ts.text === 'string' && typeof ts.buffer === 'string' && wrapEligible(this)) {
+          try {
+            var c = ts.text.charAt(ts.index);
+            if (c && c.charCodeAt(0) >= 0x20 && c !== ' ') {
+              var left = typeof ts.startX === 'number' ? ts.startX : 0;
+              var limit = this.contents.width - 2;
+              var curX = ts.x + (ts.buffer ? this.textWidth(ts.buffer) : 0);
+              if (curX + wordNeed(this, ts.text, ts.index) > limit && curX > left + 1) {
+                this.flushTextState(ts);
+                var i0 = ts.index;
+                if (!overflowLogged.MZ) { overflowLogged.MZ = 1; log('pecah baris (MZ) di ' + (this.constructor && this.constructor.name) + ' lebar=' + this.contents.width); }
+                this.processNewLine(ts);
+                ts.index = i0;
+                if (this.pause || (typeof this.needsNewPage === 'function' && this.needsNewPage(ts))) return;
+              }
+            }
+          } catch (e) { log('wrapMZ: ' + e); }
+        }
+        return origPC.apply(this, arguments);
+      };
+    }
+
     var origNormal = WB.processNormalCharacter;
     if (origNormal) {
       WB.processNormalCharacter = function (ts) {
