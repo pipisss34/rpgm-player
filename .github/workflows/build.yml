@@ -1,0 +1,81 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install SDK platform + build-tools
+        run: |
+          SDKM=$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Icon dan splash
+        run: |
+          set -euo pipefail
+          test -f icon.png || { echo "::error::icon.png tidak ada di root repo"; exit 1; }
+          mkdir -p app/src/main/res/mipmap-nodpi
+          cp icon.png app/src/main/res/mipmap-nodpi/ic_launcher.png
+
+      # Keystore tetap dari Secrets supaya APK tiap rilis bisa menimpa versi lama tanpa uninstall.
+      # Tanpa Secrets, APK ditandatangani debug key (tetap jalan, tapi key bisa beda antar-build).
+      - name: Siapkan keystore dari Secrets
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -n "${KS_B64:-}" ]; then
+            mkdir -p signing
+            echo "$KS_B64" | base64 -d > signing/release.jks
+            echo "Keystore dari Secrets dipakai"
+          else
+            echo "::warning::Secret KEYSTORE_B64 belum diisi: APK memakai debug key (lihat README)"
+          fi
+
+      - name: Build release APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease -PversionCode=${{ github.run_number }} --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RPGM-Player-APK
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Buat GitHub Release (pre-release / beta)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="beta-${{ github.run_number }}"
+          NAME="RPGM-Player-$TAG.apk"
+          cp app/build/outputs/apk/release/*.apk "$NAME"
+          gh release create "$TAG" "$NAME" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Beta $TAG" \
+            --notes "Build otomatis #${{ github.run_number }} dari commit ${GITHUB_SHA::7}. Versi beta: laporkan bug lewat Issues."
+          echo "### Release: $TAG" >> "$GITHUB_STEP_SUMMARY"

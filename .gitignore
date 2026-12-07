@@ -1,0 +1,12 @@
+build/
+.gradle/
+local.properties
+*.iml
+.idea/
+apk/
+# keystore tidak pernah di-commit (repo publik!)
+signing/
+*.jks
+*.keystore
+# dibuat otomatis oleh workflow dari icon.png
+app/src/main/res/mipmap-nodpi/
