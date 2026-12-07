@@ -4,9 +4,11 @@ Pemutar game **RPG Maker MV/MZ** untuk Android, dengan konsep seperti PPSSPP: ap
 
 ## Cara pakai
 
+Tampilan launcher: landscape ala Game Space. Latar belakang berganti mengikuti gambar judul (`titles1`) game yang dipilih; geser deretan kartu di bawah, tap kartu terpilih untuk main.
+
 1. Unduh APK terbaru di halaman **Releases** lalu pasang.
 2. Buka aplikasi, tap **+ TAMBAH GAME**, pilih folder game (folder yang berisi `index.html`, atau yang punya subfolder `www` berisi `index.html`).
-3. Tap game di daftar untuk memainkan. Tahan item di daftar untuk menghapus data simpanan / menghapus dari daftar.
+3. Geser kartu ke game yang diinginkan, tap **MAINKAN**. Tombol lain: **PENGATURAN** (per game), **PINTASAN** (ikon game di layar utama HP), **HAPUS**.
 
 Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jangan pindahkan/hapus foldernya selama masih dipakai.
 
@@ -14,6 +16,8 @@ Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jan
 
 ## Fitur
 
+- **Pengaturan per game**: nama tampilan, terjemahan (bahasa tujuan, sumber, pecah baris), sembunyikan tombol saat mulai, reset tata letak tombol.
+- **Pintasan**: tombol PINTASAN membuat ikon game di layar utama; tahan ikon aplikasi untuk pintasan 4 game.
 - Tombol virtual (D-pad, OK/BATAL/DASH/MENU, PGUP/PGDN, CTRL, TAB, KURSOR mouse virtual, baris ekstra).
 - **Pengaturan tombol**: tahan ikon mata → *Pengaturan tombol*: ukuran, transparansi, getar, **Edit tata letak** (seret untuk memindah, `-`/`+` ubah ukuran, sembunyikan tombol tertentu), **Reset**. Tata letak disimpan **per game**.
 - **Terjemahan otomatis** gaya MTool (Google Translate, perlu internet): tombol `...` → TERJEMAH. Bahasa tujuan, deteksi otomatis ja/en/zh, bisa dimatikan.

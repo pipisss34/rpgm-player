@@ -1,6 +1,6 @@
 /*
  * Terjemahan otomatis ala MTool untuk RPG Maker MV/MZ (dijalankan di WebView).
- * - Dialog dicegat lewat Game_Message.allText(); tampilan menunggu terjemahan siap (maks. 8 dtk).
+ * - Dialog dicegat lewat Game_Message.allText(); tampilan menunggu terjemahan siap (maks. 3,5 dtk).
  * - Teks UI (menu, pilihan, item, dll.) diterjemahkan saat digambar (Bitmap.drawText / drawTextEx),
  *   lalu jendela di-refresh begitu terjemahan datang.
  * - Terjemahan lewat jembatan native AndroidTR (endpoint Google gratis), hasilnya disimpan di cache.
@@ -124,6 +124,7 @@
 
   // ---------------------------------------------------------------- antrean permintaan
   var queue = [], active = 0, MAXC = 3, pauseUntil = 0, reqId = 0;
+  var breakerUntil = 0, slowCount = 0; // pemutus: endpoint lambat -> jangan tahan game
   var waiters = Object.create(null);
 
   function pump() {
@@ -147,6 +148,7 @@
     cache[k] = out;
     if (out !== raw) outputs[out] = 1;
     markDirty();
+    slowCount = 0;
     if (uiKeys[k]) { delete uiKeys[k]; refreshSoon(); }
   }
 
@@ -337,11 +339,21 @@
         if (typeof s !== 'string' || !s) return;
         if (getTR(s, false, true) === undefined && pending[K(s)]) waiting = true;
       });
+      if (waiting && (now() < breakerUntil || now() < pauseUntil)) {
+        // endpoint sedang lambat / dibatasi: tampilkan teks asli, jangan tahan game
+        waiting = false;
+        items.forEach(function (s) { if (typeof s === 'string' && s) fail(K(s)); });
+      }
       if (waiting) {
         if (!waitSince) waitSince = now();
-        if (now() - waitSince > 8000) {
+        if (now() - waitSince > 3500) {
           waiting = false;
           items.forEach(function (s) { if (typeof s === 'string' && s) fail(K(s)); });
+          if (++slowCount >= 2) {
+            breakerUntil = now() + 60000;
+            slowCount = 0;
+            log('terjemahan lambat: dilewati 60 dtk (teks asli ditampilkan)');
+          }
         }
       }
       if (!waiting) { waitSince = 0; prefetchAhead(); }
@@ -396,8 +408,72 @@
           a[0] = v;
         }
       }
-      return origEx.apply(this, a);
+      // jendela satu baris: kecilkan font bila hasil terjemahan lebih lebar dari jendela
+      var restoreSize = null;
+      try {
+        if (S.on && S.wrap && typeof a[0] === 'string' && this.contents && !wrapEligible(this) &&
+            !(typeof Window_Message !== 'undefined' && this instanceof Window_Message) &&
+            a[0] !== text) {
+          var x0 = typeof a[1] === 'number' ? a[1] : 0;
+          var avail = (typeof a[3] === 'number' && a[3] > 0 ? a[3] : this.contents.width - x0) - 2;
+          var tw = visW(this, a[0]);
+          if (avail > 20 && tw > avail) {
+            restoreSize = this.contents.fontSize;
+            this.contents.fontSize = Math.max(12, Math.floor(restoreSize * Math.max(0.55, avail / tw)));
+          }
+        }
+      } catch (e) { /* abaikan */ }
+      try { return origEx.apply(this, a); }
+      finally { if (restoreSize !== null) this.contents.fontSize = restoreSize; }
     };
+
+    // --- pemotongan baris umum: semua jendela teks (bukan daftar pilihan) yang teksnya melebihi lebar
+    var overflowLogged = Object.create(null);
+    function wrapEligible(win) {
+      if (!win || !win.contents || typeof win.processNewLine !== 'function') return false;
+      if (typeof Window_Selectable !== 'undefined' && win instanceof Window_Selectable) return false;
+      var lh = typeof win.lineHeight === 'function' ? win.lineHeight() : 36;
+      return win.contents.height >= lh * 1.5;
+    }
+    var origNormal = WB.processNormalCharacter;
+    if (origNormal) {
+      WB.processNormalCharacter = function (ts) {
+        if (S.on && S.wrap && ts && typeof ts.text === 'string' && wrapEligible(this)) {
+          try {
+            var c = ts.text.charAt(ts.index);
+            if (c && c !== '\n' && c !== '\x1b' && c !== ' ') {
+              var left = (typeof ts.left === 'number' ? ts.left : (typeof ts.startX === 'number' ? ts.startX : 0));
+              var limit = this.contents.width - 2;
+              var prev = ts.index > 0 ? ts.text.charAt(ts.index - 1) : ' ';
+              var wordStart = prev === ' ' || prev === '\n' || c.charCodeAt(0) >= 0x2E80;
+              var need = this.textWidth(c);
+              if (wordStart) {
+                // lebar satu kata (sampai spasi / kode kontrol; huruf CJK dihitung satu per satu)
+                var j = ts.index + 1;
+                while (j < ts.text.length && j - ts.index < 40) {
+                  var d = ts.text.charAt(j);
+                  if (d === ' ' || d === '\n' || d === '\x1b' || d.charCodeAt(0) >= 0x2E80 ||
+                      c.charCodeAt(0) >= 0x2E80) break;
+                  j++;
+                }
+                need = this.textWidth(ts.text.substring(ts.index, j));
+              }
+              if (ts.x + need > limit && ts.x > left + 1) {
+                var i0 = ts.index;
+                if (!overflowLogged[this.constructor && this.constructor.name]) {
+                  overflowLogged[this.constructor && this.constructor.name] = 1;
+                  log('pecah baris di ' + (this.constructor && this.constructor.name) + ' lebar=' + this.contents.width);
+                }
+                this.processNewLine(ts);
+                ts.index = i0;
+                if (this.pause || (typeof this.needsNewPage === 'function' && this.needsNewPage(ts))) return;
+              }
+            }
+          } catch (e) { log('wrap2: ' + e); }
+        }
+        return origNormal.apply(this, arguments);
+      };
+    }
 
     var BM = Bitmap.prototype;
     var origDraw = BM.drawText;

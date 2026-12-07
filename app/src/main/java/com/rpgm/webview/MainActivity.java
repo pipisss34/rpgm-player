@@ -255,7 +255,9 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         if (!tyrano && path.equals("/__trans.js")) return serveJs("trans.js");
         if (path.equals("/index.html")) return serveHtmlWithShim(assetPath);
 
+        long t0 = System.currentTimeMillis();
         InputStream in = openAsset(assetPath);
+        slow(path, t0);
         if (in == null) {
             // fallback audio: MV minta .m4a di mobile, game mungkin hanya punya .ogg (dan sebaliknya)
             String[] alts = audioAlts(path);
@@ -487,6 +489,15 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         }
 
         private byte[] readBytes(String p) {
+            long t0 = System.currentTimeMillis();
+            try {
+                return readBytes0(p);
+            } finally {
+                slow("fs:" + p, t0);
+            }
+        }
+
+        private byte[] readBytes0(String p) {
             try {
                 File f = ov(p);
                 if (f != null && f.isFile()) {
@@ -658,6 +669,21 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         } catch (IOException | RuntimeException e) {
             return null;
         }
+    }
+
+    private final Set<String> slowLogged = new HashSet<>();
+
+    /** Catat pembacaan file yang lambat (>1,2 dtk) ke Log error JS: bantu melacak game yang macet. */
+    private void slow(String what, long t0) {
+        long ms = System.currentTimeMillis() - t0;
+        if (ms < 1200) return;
+        synchronized (slowLogged) {
+            if (slowLogged.size() > 40 || !slowLogged.add(what)) return;
+        }
+        final String js = "console.error(" + JSONObject.quote("[lambat] " + what + " " + ms + "ms") + ")";
+        runOnUiThread(() -> {
+            if (!isFinishing() && webView != null) webView.evaluateJavascript(js, null);
+        });
     }
 
     private final Set<String> missLogged = new HashSet<>();
@@ -1383,7 +1409,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
 
     // ================= Terjemahan otomatis (Google, endpoint gratis) =================
 
-    private static final String[][] TR_LANGS = {
+    static final String[][] TR_LANGS = {
             {"id", "Indonesia"}, {"en", "English"}, {"ja", "\u65E5\u672C\u8A9E"},
             {"zh-CN", "\u4E2D\u6587 (\u7B80\u4F53)"}, {"zh-TW", "\u4E2D\u6587 (\u7E41\u9AD4)"},
             {"ko", "\uD55C\uAD6D\uC5B4"}, {"es", "Espa\u00F1ol"}, {"pt", "Portugu\u00EAs"},
@@ -1395,7 +1421,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     private ExecutorService trPool;
 
     private SharedPreferences trPrefs() {
-        return getSharedPreferences("trans", MODE_PRIVATE);
+        return getSharedPreferences("trans_" + game.id, MODE_PRIVATE);
     }
 
     /** Bahasa tujuan awal: bahasa perangkat bila didukung, kalau tidak Indonesia. */
