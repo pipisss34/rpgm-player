@@ -50,7 +50,7 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            signingConfig (ksFile.exists() && System.getenv('KEYSTORE_PASSWORD')) ? signingConfigs.release : signingConfigs.debug
+            signingConfig = (ksFile.exists() && System.getenv('KEYSTORE_PASSWORD')) ? signingConfigs.release : signingConfigs.debug
         }
     }
 
