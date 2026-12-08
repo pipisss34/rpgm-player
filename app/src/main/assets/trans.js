@@ -273,6 +273,7 @@
 
   w.__trSettings = function (json) {
     try { applySettings(JSON.parse(json)); } catch (e) { log('pengaturan: ' + e); }
+    try { if (w.__rpgmAutoWrapSettings) w.__rpgmAutoWrapSettings(json); } catch (e) { /* abaikan */ }
     refreshSoon();
   };
   w.__trClear = function () {
@@ -295,7 +296,11 @@
         if (!S.on) return orig;
         var t = getTR(orig, false, true);
         if (t === undefined || t === orig) return orig;
-        if (S.wrap && curWin) {
+        // [autowrap] Window_Message dibungkus plugin khusus MV/MZ, bukan di sini.
+        // Kalau __rpgmAutoWrap terisi ('MV'/'MZ'/'game'/'pending'), jangan
+        // bungkus dua kali. Kalau kosong (gagal dimuat / engine tak dikenal),
+        // jalur lama ini tetap jadi fallback.
+        if (S.wrap && curWin && !w.__rpgmAutoWrap) {
           try {
             var nl = 0;
             try { nl = curWin.newLineX ? (curWin.newLineX({ rtl: false, index: 0, x: 0 }) || 0) : 0; } catch (e0) { nl = 4; }
@@ -431,6 +436,9 @@
     // --- pemotongan baris umum: semua jendela teks (bukan daftar pilihan) yang teksnya melebihi lebar
     var overflowLogged = Object.create(null);
     function wrapEligible(win) {
+      // [autowrap] Window_Message sudah dibungkus autowrap-mv/mz atau plugin
+      // game sendiri; hook per-karakter di bawah tidak boleh ikut campur.
+      if (w.__rpgmAutoWrap && typeof Window_Message !== 'undefined' && win instanceof Window_Message) return false;
       if (!win || !win.contents || typeof win.processNewLine !== 'function') return false;
       if (typeof Window_Selectable !== 'undefined' && win instanceof Window_Selectable) return false;
       var lh = typeof win.lineHeight === 'function' ? win.lineHeight() : 36;

@@ -25,6 +25,39 @@ Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jan
 - Mode browser dengan shim `require`/`fs` untuk plugin yang butuh NW.js; suara `.ogg`/`.m4a` otomatis dicarikan pasangannya.
 - Menu **Log error JS** untuk melacak masalah (termasuk file yang tidak ketemu, `[404]`).
 
+## Auto word wrap & splash
+
+Dialog yang panjang sekarang dibungkus otomatis oleh plugin khusus per
+engine, bukan lagi hanya mengandalkan `trans.js`:
+
+- Game **MV** -> `app/src/main/assets/autowrap-mv.js`
+  (Cakmantl_AutoWordWrap, ringan, tanpa parameter).
+- Game **MZ** -> `app/src/main/assets/autowrap-mz.js`
+  (Phileas_TextWrap v1.1.7, MIT, dengan perbaikan bug `\n` dan
+  `_nextTexts` untuk `$gameMessage` yang sudah ada).
+- `autowrap.js` mendeteksi engine dari `Utils.RPGMAKER_NAME`
+  (bukan menebak dari `processNormalCharacter`), dan tidak memasang
+  dobel kalau game sudah punya plugin wrap sendiri di `plugins.js`.
+  `trans.js` juga tidak lagi membungkus `Window_Message` dua kali;
+  ia tetap jadi fallback kalau plugin di atas gagal dimuat atau
+  engine-nya tidak dikenali.
+- Pengaturan per game **"Pecah baris dialog otomatis"** tetap
+  dihormati. Mematikan/menyalakan saat game jalan diteruskan ke
+  autowrap lewat `__trSettings`; kalau baru dimatikan, mulai ulang
+  game supaya hook-nya ikut berubah.
+
+Splash screen (`app/src/main/assets/splash.js`, universal MV/MZ)
+hanya tampil kalau game punya gambar splash, misal
+`www/splash/cakman.png` (MZ) atau `splash/cakman.png` (MV). Kalau
+gambar tidak ada, atau game sudah punya plugin splash sendiri,
+player langsung ke Title tanpa splash. Daftar gambar, timing, dan
+`contain`/`cover` diatur di atas file `splash.js`.
+
+Kenapa dulu kadang bisa kadang tidak: `trans.js` hanya membungkus
+teks yang sudah diterjemahkan, menebak MV/MZ dari bentuk
+`processCharacter`, dan bisa bentrok dengan plugin wrap bawaan game.
+Tiga penyebab itu sekarang ditangani di `autowrap.js`.
+
 ## Batasan (beta)
 
 - Hanya RPG Maker MV/MZ (HTML5). Game yang memaksa `child_process`, `nw.gui`, dll. tidak akan jalan penuh.

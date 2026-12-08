@@ -253,6 +253,11 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         if (nodeShim && path.equals("/__nodeshim.js")) return serveJs("nodeshim.js");
         if (path.equals("/__ime.js")) return serveJs("ime.js");
         if (!tyrano && path.equals("/__trans.js")) return serveJs("trans.js");
+        // Auto word wrap per engine (MV/MZ) + splash: hanya untuk RPG Maker, bukan Tyrano.
+        if (!tyrano && path.equals("/__autowrap.js")) return serveJs("autowrap.js");
+        if (!tyrano && path.equals("/__autowrap-mv.js")) return serveJs("autowrap-mv.js");
+        if (!tyrano && path.equals("/__autowrap-mz.js")) return serveJs("autowrap-mz.js");
+        if (!tyrano && path.equals("/__splash.js")) return serveJs("splash.js");
         if (path.equals("/index.html")) return serveHtmlWithShim(assetPath);
 
         long t0 = System.currentTimeMillis();
@@ -365,7 +370,12 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
             String html = new String(readAll(in), StandardCharsets.UTF_8);
             String tag = (nodeShim ? "<script src=\"/__nodeshim.js\"></script>" : "")
                     + "<script src=\"/__ime.js\"></script>"
-                    + (tyrano ? "" : "<script src=\"/__trans.js\"></script>");
+                    // splash dimuat di <head> tapi menunggu core dulu (lihat splash.js);
+                    // autowrap dimuat sebelum trans.js supaya trans.js tahu wrap
+                    // Window_Message sudah ditangani plugin khusus MV/MZ.
+                    + (tyrano ? "" : "<script src=\"/__splash.js\"></script>"
+                    + "<script src=\"/__autowrap.js\"></script>"
+                    + "<script src=\"/__trans.js\"></script>");
             Matcher m = Pattern.compile("<head(\\s[^>]*)?>", Pattern.CASE_INSENSITIVE).matcher(html);
             if (m.find()) {
                 html = html.substring(0, m.end()) + tag + html.substring(m.end());
