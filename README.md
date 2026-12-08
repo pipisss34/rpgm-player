@@ -38,9 +38,10 @@ engine, bukan lagi hanya mengandalkan `trans.js`:
 - `autowrap.js` mendeteksi engine dari `Utils.RPGMAKER_NAME`
   (bukan menebak dari `processNormalCharacter`), dan tidak memasang
   dobel kalau game sudah punya plugin wrap sendiri di `plugins.js`.
-  `trans.js` juga tidak lagi membungkus `Window_Message` dua kali;
-  ia tetap jadi fallback kalau plugin di atas gagal dimuat atau
-  engine-nya tidak dikenali.
+  `trans.js` tetap jadi pengaman per-karakter di `Window_Message`:
+  kalau plugin di atas sudah membungkus dengan benar, pengaman itu
+  diam saja; kalau plugin itu gagal mengukur (font / lebar jendela),
+  pengaman itulah yang membungkus saat render.
 - Pengaturan per game **"Pecah baris dialog otomatis"** tetap
   dihormati. Mematikan/menyalakan saat game jalan diteruskan ke
   autowrap lewat `__trSettings`; kalau baru dimatikan, mulai ulang

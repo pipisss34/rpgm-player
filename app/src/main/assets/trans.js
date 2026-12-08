@@ -296,11 +296,10 @@
         if (!S.on) return orig;
         var t = getTR(orig, false, true);
         if (t === undefined || t === orig) return orig;
-        // [autowrap] Window_Message dibungkus plugin khusus MV/MZ, bukan di sini.
-        // Kalau __rpgmAutoWrap terisi ('MV'/'MZ'/'game'/'pending'), jangan
-        // bungkus dua kali. Kalau kosong (gagal dimuat / engine tak dikenal),
-        // jalur lama ini tetap jadi fallback.
-        if (S.wrap && curWin && !w.__rpgmAutoWrap) {
+        // Pengaman: tetap bungkus di sini juga. Phileas membagi teks per '\n',
+        // jadi teks yang sudah dibungkus aman dibungkus ulang. Kalau Phileas
+        // gagal mengukur (font / lebar jendela), jalur inilah yang menyelamatkan.
+        if (S.wrap && curWin) {
           try {
             var nl = 0;
             try { nl = curWin.newLineX ? (curWin.newLineX({ rtl: false, index: 0, x: 0 }) || 0) : 0; } catch (e0) { nl = 4; }
@@ -436,9 +435,10 @@
     // --- pemotongan baris umum: semua jendela teks (bukan daftar pilihan) yang teksnya melebihi lebar
     var overflowLogged = Object.create(null);
     function wrapEligible(win) {
-      // [autowrap] Window_Message sudah dibungkus autowrap-mv/mz atau plugin
-      // game sendiri; hook per-karakter di bawah tidak boleh ikut campur.
-      if (w.__rpgmAutoWrap && typeof Window_Message !== 'undefined' && win instanceof Window_Message) return false;
+      // Pengaman per-karakter tetap jalan untuk Window_Message juga: kalau
+      // Phileas sudah membungkus dengan benar, tidak ada kata yang meluber
+      // jadi hook ini diam saja. Kalau Phileas gagal, hook inilah yang
+      // membungkus di saat render, dengan lebar dan font jendela asli.
       if (!win || !win.contents || typeof win.processNewLine !== 'function') return false;
       if (typeof Window_Selectable !== 'undefined' && win instanceof Window_Selectable) return false;
       var lh = typeof win.lineHeight === 'function' ? win.lineHeight() : 36;
@@ -458,9 +458,14 @@
       return win.textWidth(text.substring(idx, j));
     }
 
-    // MZ: tidak ada processNormalCharacter; teks menumpuk di ts.buffer lalu digambar oleh flushTextState
+    // MZ: teks menumpuk di ts.buffer lalu digambar oleh flushTextState.
+    // Deteksi dari Utils.RPGMAKER_NAME, bukan dari tidak adanya
+    // processNormalCharacter: ada plugin yang menambahkannya di MZ, dan itu
+    // dulu membuat hook ini tidak terpasang sama sekali.
+    var isMZ = false;
+    try { isMZ = (typeof Utils !== 'undefined' && Utils.RPGMAKER_NAME === 'MZ') || (!WB.processNormalCharacter && typeof WB.flushTextState === 'function'); } catch (e) { /* abaikan */ }
     var origPC = WB.processCharacter;
-    if (!WB.processNormalCharacter && origPC && typeof WB.flushTextState === 'function') {
+    if (isMZ && origPC && typeof WB.flushTextState === 'function') {
       WB.processCharacter = function (ts) {
         if (S.on && S.wrap && ts && typeof ts.text === 'string' && typeof ts.buffer === 'string' && wrapEligible(this)) {
           try {
@@ -485,7 +490,7 @@
     }
 
     var origNormal = WB.processNormalCharacter;
-    if (origNormal) {
+    if (origNormal && !isMZ) {
       WB.processNormalCharacter = function (ts) {
         if (S.on && S.wrap && ts && typeof ts.text === 'string' && wrapEligible(this)) {
           try {

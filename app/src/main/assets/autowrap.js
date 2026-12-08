@@ -16,8 +16,9 @@
  * setelah core + plugin game dimuat, sebelum pesan pertama muncul.
  * - MV  -> autowrap-mv.js (Cakmantl_AutoWordWrap, ringan, tanpa parameter)
  * - MZ  -> autowrap-mz.js (Phileas_TextWrap v1.1.7, MIT)
- * Kalau game sudah punya plugin wrap, player tidak memasang dobel dan
- * trans.js juga diminta berhenti membungkus Window_Message.
+ * Kalau game sudah punya plugin wrap, player tidak memasang dobel.
+ * trans.js tetap jadi pengaman per-karakter di Window_Message: kalau plugin
+ * ini sudah membungkus dengan benar, pengaman itu diam saja.
  *
  * Pengaturan "Pecah baris dialog otomatis" per game tetap dihormati:
  * dibaca dari AndroidTR.getSettings(), dan bisa diubah saat game jalan
