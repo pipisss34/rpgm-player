@@ -303,7 +303,7 @@
           try {
             var nl = 0;
             try { nl = curWin.newLineX ? (curWin.newLineX({ rtl: false, index: 0, x: 0 }) || 0) : 0; } catch (e0) { nl = 4; }
-            t = wrapText(t, curWin, curWin.contents.width - nl - 48);
+            t = wrapText(t, curWin, curWin.contents.width - nl - 96);
           } catch (e) { log('wrap: ' + e); }
         }
         return t;
@@ -479,11 +479,13 @@
             var c = ts.text.charAt(ts.index);
             if (c && c.charCodeAt(0) >= 0x20 && c !== ' ') {
               var left = typeof ts.startX === 'number' ? ts.startX : 0;
-              // Margin 48px: Phileas game mengukur pakai this.width (bukan
-              // contents.width), jadi garisnya ~44px terlalu lebar; ditambah
-              // selisih ukur font custom. Lebih baik bungkus lebih awal
-              // daripada kata terakhir kepotong di tepi kanan.
-              var limit = this.contents.width - 48;
+              // Margin 96px (~10%): Phileas game mengukur pakai this.width
+              // (bukan contents.width), jadi garisnya ~44px terlalu lebar,
+              // ditambah font custom yang diukur ~10% lebih sempit dari
+              // hasil rendernya (beta-8: margin 48px masih memotong 2 huruf
+              // terakhir). Lebih baik bungkus lebih awal daripada kata
+              // terakhir kepotong di tepi kanan.
+              var limit = this.contents.width - 96;
               var curX = ts.x + (ts.buffer ? this.textWidth(ts.buffer) : 0);
               if (curX + wordNeed(this, ts.text, ts.index) > limit && curX > left + 1) {
                 this.flushTextState(ts);
@@ -491,7 +493,16 @@
                 if (!overflowLogged.MZ) { overflowLogged.MZ = 1; log('pecah baris (MZ) di ' + (this.constructor && this.constructor.name) + ' lebar=' + this.contents.width); }
                 this.processNewLine(ts);
                 ts.index = i0;
-                if (this.pause || (typeof this.needsNewPage === 'function' && this.needsNewPage(ts))) return;
+                // Jangan buang karakter saat halaman penuh, kecuali di
+                // Window_Message yang loop-nya (updateMessage) mengulang
+                // karakter yang sama di frame berikut. Jendela Window_Base
+                // lain (mis. teks pembuka game) tidak punya loop itu:
+                // kalau hook return tanpa memanggil origPC, karakter itu
+                // hilang selamanya — itu yang membuat kata "Iblis" lenyap
+                // di beta-8. Di jendela lain, gambar saja karakternya.
+                if (this.pause) return;
+                if (typeof this.needsNewPage === 'function' && this.needsNewPage(ts) &&
+                    typeof Window_Message !== 'undefined' && this instanceof Window_Message) return;
               }
             }
           } catch (e) { log('wrapMZ: ' + e); }
@@ -508,7 +519,7 @@
             var c = ts.text.charAt(ts.index);
             if (c && c !== '\n' && c !== '\x1b' && c !== ' ') {
               var left = (typeof ts.left === 'number' ? ts.left : (typeof ts.startX === 'number' ? ts.startX : 0));
-              var limit = this.contents.width - 48;
+              var limit = this.contents.width - 96;
               var prev = ts.index > 0 ? ts.text.charAt(ts.index - 1) : ' ';
               var wordStart = prev === ' ' || prev === '\n' || c.charCodeAt(0) >= 0x2E80;
               var need = this.textWidth(c);
@@ -531,7 +542,9 @@
                 }
                 this.processNewLine(ts);
                 ts.index = i0;
-                if (this.pause || (typeof this.needsNewPage === 'function' && this.needsNewPage(ts))) return;
+                if (this.pause) return;
+                if (typeof this.needsNewPage === 'function' && this.needsNewPage(ts) &&
+                    typeof Window_Message !== 'undefined' && this instanceof Window_Message) return;
               }
             }
           } catch (e) { log('wrap2: ' + e); }
