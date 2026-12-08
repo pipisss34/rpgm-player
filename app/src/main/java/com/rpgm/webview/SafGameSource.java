@@ -9,6 +9,7 @@ import android.provider.DocumentsContract;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -127,6 +128,35 @@ final class SafGameSource implements GameSource {
         int i = 0;
         for (Ent x : m.values()) out[i++] = x.name;
         return out;
+    }
+
+    @Override
+    public void write(String rel, byte[] bytes) throws IOException {
+        Ent e = resolve(rel);
+        if (e == null || e.dir) throw new FileNotFoundException(rel);
+        Uri uri = DocumentsContract.buildDocumentUriUsingTree(tree, e.docId);
+        try (OutputStream out = cr.openOutputStream(uri, "wt")) {
+            if (out == null) throw new IOException("Tidak bisa menulis " + rel);
+            out.write(bytes);
+        }
+        // Ukuran file bisa berubah: buang cache daftar folder supaya
+        // length()/list() berikutnya membaca keadaan terbaru.
+        cache.clear();
+    }
+
+    @Override
+    public boolean create(String dirRel, String fileName, String mime, byte[] bytes) throws IOException {
+        Ent dir = resolve(dirRel);
+        if (dir == null || !dir.dir) return false;
+        Uri parentUri = DocumentsContract.buildDocumentUriUsingTree(tree, dir.docId);
+        Uri created = DocumentsContract.createDocument(cr, parentUri, mime, fileName);
+        if (created == null) return false;
+        try (OutputStream out = cr.openOutputStream(created, "wt")) {
+            if (out == null) return false;
+            out.write(bytes);
+        }
+        cache.clear();
+        return true;
     }
 
     /** Gambar kecil ikon game (icon/icon.png) bila ada. */

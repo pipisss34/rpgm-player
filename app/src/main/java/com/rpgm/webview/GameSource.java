@@ -13,4 +13,13 @@ interface GameSource {
 
     /** Daftar nama anak (nama asli) bila folder, null bila bukan folder. */
     String[] list(String rel);
+
+    /** Tulis ulang isi file yang sudah ada (dipakai Plugin Manager). */
+    void write(String rel, byte[] bytes) throws IOException;
+
+    /**
+     * Buat file baru di folder yang sudah ada; false bila folder tidak ada
+     * atau pembuatan gagal. Dipakai Plugin Manager (backup .bak, plugin baru).
+     */
+    boolean create(String dirRel, String fileName, String mime, byte[] bytes) throws IOException;
 }

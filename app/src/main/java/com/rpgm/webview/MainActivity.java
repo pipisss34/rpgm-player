@@ -995,6 +995,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 "Pengaturan tombol...",
                 "Muat ulang game",
                 "Lihat log error JS",
+                "Plugin Manager...",
                 "Keluar"
         };
         new AlertDialog.Builder(this)
@@ -1011,6 +1012,9 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                             showLog();
                             break;
                         case 3:
+                            PluginManagerDialog.show(this, src);
+                            break;
+                        case 4:
                             finish();
                             break;
                         default:
