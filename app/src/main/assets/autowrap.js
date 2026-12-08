@@ -79,8 +79,9 @@
 
   function gameHasWrap() {
     var names = gamePluginNames();
-    var joined = names.join('|');
-    if (/wrap|textwrap|wordwrap/i.test(joined)) return joined;
+    // Hanya nama yang cocok yang dilog: daftar semua plugin membanjiri log.
+    var hits = names.filter(function (n) { return /wrap|textwrap|wordwrap/i.test(n); });
+    if (hits.length) return hits.join('|');
     try {
       var sm = Window_Message.prototype.startMessage;
       if (sm && /phileas|_nextTexts|getWrappedText/i.test(sm.toString())) return 'Window_Message.startMessage';

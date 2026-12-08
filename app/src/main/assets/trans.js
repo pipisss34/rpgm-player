@@ -303,7 +303,7 @@
           try {
             var nl = 0;
             try { nl = curWin.newLineX ? (curWin.newLineX({ rtl: false, index: 0, x: 0 }) || 0) : 0; } catch (e0) { nl = 4; }
-            t = wrapText(t, curWin, curWin.contents.width - nl - 8);
+            t = wrapText(t, curWin, curWin.contents.width - nl - 48);
           } catch (e) { log('wrap: ' + e); }
         }
         return t;
@@ -414,9 +414,12 @@
         }
       }
       // jendela satu baris: kecilkan font bila hasil terjemahan lebih lebar dari jendela
+      // (syarat tinggi di sini sengaja dipertahankan: wrapEligible sekarang
+      // true untuk semua jendela teks, jadi cek tinggi lama dipakai langsung)
       var restoreSize = null;
       try {
-        if (S.on && S.wrap && typeof a[0] === 'string' && this.contents && !wrapEligible(this) &&
+        var oneLineWin = this.contents.height < ((typeof this.lineHeight === 'function' ? this.lineHeight() : 36) * 1.5);
+        if (S.on && S.wrap && typeof a[0] === 'string' && this.contents && oneLineWin &&
             !(typeof Window_Message !== 'undefined' && this instanceof Window_Message) &&
             a[0] !== text) {
           var x0 = typeof a[1] === 'number' ? a[1] : 0;
@@ -439,10 +442,14 @@
       // Phileas sudah membungkus dengan benar, tidak ada kata yang meluber
       // jadi hook ini diam saja. Kalau Phileas gagal, hook inilah yang
       // membungkus di saat render, dengan lebar dan font jendela asli.
+      // JANGAN syaratkan tinggi >= 1.5 baris: jendela pesan 1 baris (satu
+      // kalimat 401) tingginya cuma 1 baris, padahal kalimat itu yang
+      // paling sering meluber. Itu penyebab beta-7: cuma kalimat awal
+      // (jendela multi-baris) yang terbungkus, kalimat 1 baris tidak.
+      // Kalau teks muat, hook diam saja, jadi syarat tinggi tidak perlu.
       if (!win || !win.contents || typeof win.processNewLine !== 'function') return false;
       if (typeof Window_Selectable !== 'undefined' && win instanceof Window_Selectable) return false;
-      var lh = typeof win.lineHeight === 'function' ? win.lineHeight() : 36;
-      return win.contents.height >= lh * 1.5;
+      return true;
     }
     function wordNeed(win, text, idx) {
       var c = text.charAt(idx);
@@ -472,7 +479,11 @@
             var c = ts.text.charAt(ts.index);
             if (c && c.charCodeAt(0) >= 0x20 && c !== ' ') {
               var left = typeof ts.startX === 'number' ? ts.startX : 0;
-              var limit = this.contents.width - 2;
+              // Margin 48px: Phileas game mengukur pakai this.width (bukan
+              // contents.width), jadi garisnya ~44px terlalu lebar; ditambah
+              // selisih ukur font custom. Lebih baik bungkus lebih awal
+              // daripada kata terakhir kepotong di tepi kanan.
+              var limit = this.contents.width - 48;
               var curX = ts.x + (ts.buffer ? this.textWidth(ts.buffer) : 0);
               if (curX + wordNeed(this, ts.text, ts.index) > limit && curX > left + 1) {
                 this.flushTextState(ts);
@@ -497,7 +508,7 @@
             var c = ts.text.charAt(ts.index);
             if (c && c !== '\n' && c !== '\x1b' && c !== ' ') {
               var left = (typeof ts.left === 'number' ? ts.left : (typeof ts.startX === 'number' ? ts.startX : 0));
-              var limit = this.contents.width - 2;
+              var limit = this.contents.width - 48;
               var prev = ts.index > 0 ? ts.text.charAt(ts.index - 1) : ' ';
               var wordStart = prev === ' ' || prev === '\n' || c.charCodeAt(0) >= 0x2E80;
               var need = this.textWidth(c);
