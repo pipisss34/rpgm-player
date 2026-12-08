@@ -557,7 +557,7 @@ public class LauncherActivity extends Activity {
                     GameStore.remove(this, g.id);
                     try {
                         getContentResolver().releasePersistableUriPermission(Uri.parse(g.uri),
-                                Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
                     } catch (RuntimeException ignored) {
                     }
                     cur = -1;
@@ -578,7 +578,11 @@ public class LauncherActivity extends Activity {
 
     private void pickFolder() {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        // Plugin Manager perlu MENULIS ke folder game (plugins.js, file plugin
+        // baru, backup .bak). Tanpa FLAG_GRANT_WRITE_URI_PERMISSION, izin yang
+        // tersimpan hanya baca dan semua simpan Plugin Manager gagal.
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
                 | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
         try {
             startActivityForResult(i, REQ_PICK);
@@ -594,7 +598,8 @@ public class LauncherActivity extends Activity {
         if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
         final Uri tree = data.getData();
         try {
-            getContentResolver().takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getContentResolver().takePersistableUriPermission(tree,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         } catch (RuntimeException ignored) {
         }
         Toast.makeText(this, "Memeriksa folder...", Toast.LENGTH_SHORT).show();

@@ -93,6 +93,8 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     /** true = bisa di-inspect lewat chrome://inspect (USB). */
     private static final boolean DEBUG_WEBVIEW = false;
     private static final int MAX_LOG = 40;
+    /** Minta ulang izin tulis folder game (dipakai Plugin Manager). */
+    private static final int REQ_REGRANT = 1001;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ArrayDeque<String> errorLog = new ArrayDeque<>();
@@ -989,6 +991,44 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     }
 
     // ================= Menu pengaturan =================
+
+    /**
+     * Game yang ditambahkan sebelum beta-11 hanya punya izin BACA folder
+     * (pemilih folder lama tidak meminta izin tulis), jadi Plugin Manager
+     * tidak bisa menyimpan. Minta user memilih ulang folder game yang sama
+     * dengan izin tulis; data simpanan tidak dihapus karena game tidak
+     * dihapus dari daftar, hanya izinnya yang ditambah.
+     */
+    void requestWritePermission() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+        try {
+            startActivityForResult(i, REQ_REGRANT);
+        } catch (RuntimeException e) {
+            android.widget.Toast.makeText(this, "Pemilih folder tidak tersedia di perangkat ini",
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQ_REGRANT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            getContentResolver().takePersistableUriPermission(data.getData(),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+            android.widget.Toast.makeText(this,
+                    "Izin tulis didapat. Buka Plugin Manager lagi untuk menyimpan.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        } catch (RuntimeException e) {
+            android.widget.Toast.makeText(this,
+                    "Izin tulis tidak didapat: " + e.getMessage(),
+                    android.widget.Toast.LENGTH_LONG).show();
+        }
+    }
 
     private void showMenu() {
         String[] items = {

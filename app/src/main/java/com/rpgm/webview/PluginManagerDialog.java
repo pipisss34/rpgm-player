@@ -147,6 +147,31 @@ final class PluginManagerDialog {
         }
     }
 
+    /**
+     * Folder game ini ditambahkan sebelum beta-11, saat pemilih folder belum
+     * meminta izin tulis — jadi semua tulis (backup .bak, plugins.js, file
+     * plugin baru) ditolak Android. Tawarkan pilih ulang folder yang sama
+     * untuk menambah izin tulis; game tidak dihapus, data simpanan aman.
+     */
+    private static void showPermissionDialog(Activity a) {
+        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle("Izin tulis belum ada")
+                .setMessage("Folder game ini ditambahkan sebelum izin tulis ada, jadi Plugin Manager "
+                        + "tidak bisa menyimpan (backup plugins.js.bak gagal dibuat). Pilih ulang "
+                        + "folder game yang sama untuk memberi izin tulis. Game tidak dihapus "
+                        + "dari daftar dan data simpanan tidak hilang.")
+                .setPositiveButton("Pilih ulang folder", (d, w) -> {
+                    if (a instanceof MainActivity) {
+                        ((MainActivity) a).requestWritePermission();
+                    } else {
+                        Toast.makeText(a, "Buka game ini lalu pilih ulang folder dari Plugin Manager",
+                                Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("Nanti", null)
+                .show();
+    }
+
     /** Tulis plugins.js dari teks asli + status terbaru tiap plugin. */
     private static boolean savePluginsJs(Activity a, GameSource src, String raw, List<Plugin> plugins) {
         StringBuilder sb = new StringBuilder(raw);
@@ -156,7 +181,7 @@ final class PluginManagerDialog {
         }
         byte[] oldBytes = raw.getBytes(StandardCharsets.UTF_8);
         if (!backupIfNeeded(src, PLUGINS_JS, oldBytes)) {
-            Toast.makeText(a, "Gagal membuat backup plugins.js.bak, batal menyimpan", Toast.LENGTH_LONG).show();
+            showPermissionDialog(a);
             return false;
         }
         try {
@@ -282,7 +307,7 @@ final class PluginManagerDialog {
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {
                     if (!backupIfNeeded(src, rel, oldBytes)) {
-                        Toast.makeText(a, "Gagal membuat backup " + fileName(rel) + ".bak, batal menyimpan", Toast.LENGTH_LONG).show();
+                        showPermissionDialog(a);
                         return;
                     }
                     try {
@@ -325,11 +350,11 @@ final class PluginManagerDialog {
                     try {
                         if (!src.create(PLUGINS_DIR, fileName, MIME_JS,
                                 TEMPLATE.getBytes(StandardCharsets.UTF_8))) {
-                            Toast.makeText(a, "Gagal membuat file plugin", Toast.LENGTH_LONG).show();
+                            showPermissionDialog(a);
                             return;
                         }
                     } catch (IOException | RuntimeException e) {
-                        Toast.makeText(a, "Gagal membuat file plugin: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        showPermissionDialog(a);
                         return;
                     }
                     // Daftarkan di plugins.js (status aktif) — backup dulu.
