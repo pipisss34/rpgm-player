@@ -556,15 +556,39 @@
     var BM = Bitmap.prototype;
     var origDraw = BM.drawText;
     BM.drawText = function (text) {
-      if (S.on && typeof text === 'string' && text.length > 1 && !outputs[text]) {
+      if (!S.on || typeof text !== 'string' || text.length <= 1) return origDraw.apply(this, arguments);
+      var a = Array.prototype.slice.call(arguments);
+      if (!outputs[text]) {
         var v = getTR(text, true, false);
-        if (v !== undefined && v !== text) {
-          var a = Array.prototype.slice.call(arguments);
-          a[0] = v;
-          return origDraw.apply(this, a);
-        }
+        if (v !== undefined && v !== text) a[0] = v;
       }
-      return origDraw.apply(this, arguments);
+      // Jendela teks pembuka game menggambar tiap baris 401 lewat
+      // contents.drawText, bukan drawTextEx: tidak ada proses per-karakter,
+      // jadi tidak ada yang membungkus — teks panjang terpotong di tepi dan
+      // kata terakhir "hilang" (beta-10: "Raja Iblis" jadi "Raja", "yang"
+      // jadi "ya"). Phileas tidak menolong karena ia hanya mengait
+      // Window_Message, sedangkan jendela ini Window_Base polos.
+      // Membungkus di sini tidak bisa: jendela menggambar baris berikut di
+      // posisi y tetap, jadi baris bungkusan akan menimpa baris di bawahnya.
+      // Solusi: kecilkan font supaya satu baris muat penuh, seperti jalur
+      // satu-baris di drawTextEx. Tidak ada kata yang hilang, tidak ada
+      // yang tertimpa.
+      var restoreSize = null;
+      try {
+        var x0 = typeof a[1] === 'number' ? a[1] : 0;
+        var avail = (typeof a[3] === 'number' && a[3] > 0 ? a[3] : (this.width - x0)) - 2;
+        var plain = String(a[0]).replace(/\x1b(?:[A-Za-z]+\[\d+\]|[A-Za-z]|[\{\}\$\.\|\!\>\<\^])/g, '')
+          .replace(/\\[A-Za-z]+\[[^\]]*\]|\\[\{\}\.\|\!\>\<\^\$]/g, '');
+        var tw = (typeof this.measureTextWidth === 'function')
+          ? this.measureTextWidth(plain)
+          : plain.length * (this.fontSize || 28) * 0.6;
+        if (avail > 20 && tw > avail && this.fontSize) {
+          restoreSize = this.fontSize;
+          this.fontSize = Math.max(12, Math.floor(restoreSize * Math.max(0.55, avail / tw)));
+        }
+      } catch (e) { /* abaikan */ }
+      try { return origDraw.apply(this, a); }
+      finally { if (restoreSize !== null) this.fontSize = restoreSize; }
     };
 
     log('siap (' + S.tl + (S.on ? ', aktif' : ', nonaktif') + ', cache ' + Object.keys(cache).length + ')');
