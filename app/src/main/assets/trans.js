@@ -16,13 +16,25 @@
   function now() { return Date.now(); }
 
   // ---------------------------------------------------------------- pengaturan
-  var S = { on: true, tl: 'id', src: { ja: true, en: true, zh: true }, wrap: true };
+  // textWidth: tembok kiri-kanan (tak terlihat), persen dari lebar jendela
+  // (100 = selebar jendela). Teks yang mau lewat tembok jatuh ke baris bawah.
+  // Diatur per game di Pengaturan > Terjemahan otomatis > Lebar teks.
+  var S = { on: true, tl: 'id', src: { ja: true, en: true, zh: true }, wrap: true, textWidth: 100 };
   function applySettings(o) {
     if (!o) return;
     if (typeof o.on === 'boolean') S.on = o.on;
     if (typeof o.tl === 'string' && o.tl) S.tl = o.tl;
     if (typeof o.wrap === 'boolean') S.wrap = o.wrap;
+    if (typeof o.textWidth === 'number' && o.textWidth >= 50 && o.textWidth <= 100) S.textWidth = o.textWidth;
     ['ja', 'en', 'zh'].forEach(function (c) { if (typeof o[c] === 'boolean') S.src[c] = o[c]; });
+  }
+  // Lebar efektif teks di jendela ini: lebar isi dipotong tembok kiri-kanan.
+  function effW(win) {
+    try {
+      var cw = win.contents.width;
+      var p = (typeof S.textWidth === 'number' && S.textWidth >= 50 && S.textWidth <= 100) ? S.textWidth : 100;
+      return Math.floor(cw * p / 100);
+    } catch (e) { return win.contents.width; }
   }
   try { applySettings(JSON.parse(T.getSettings())); } catch (e) { log('pengaturan: ' + e); }
 
@@ -303,7 +315,7 @@
           try {
             var nl = 0;
             try { nl = curWin.newLineX ? (curWin.newLineX({ rtl: false, index: 0, x: 0 }) || 0) : 0; } catch (e0) { nl = 4; }
-            t = wrapText(t, curWin, curWin.contents.width - nl - 96);
+            t = wrapText(t, curWin, effW(curWin) - nl - 24);
           } catch (e) { log('wrap: ' + e); }
         }
         return t;
@@ -471,21 +483,27 @@
     // dulu membuat hook ini tidak terpasang sama sekali.
     var isMZ = false;
     try { isMZ = (typeof Utils !== 'undefined' && Utils.RPGMAKER_NAME === 'MZ') || (!WB.processNormalCharacter && typeof WB.flushTextState === 'function'); } catch (e) { /* abaikan */ }
-    var origPC = WB.processCharacter;
-    if (isMZ && origPC && typeof WB.flushTextState === 'function') {
-      WB.processCharacter = function (ts) {
+    // Kait processCharacter MZ. Plugin game bisa menimpa processCharacter di
+    // Window_Message.prototype, sehingga hook Window_Base tidak pernah jalan
+    // untuk jendela pesan — itu sebabnya beta-9/10/12 "tidak ada bedanya" di
+    // game ini. Kait juga versi Window_Message bila berbeda dari Window_Base.
+    function hookMZPC(proto) {
+      var op = proto.processCharacter;
+      // Cek properti SENDIRI: flag di Window_Base.prototype diwarisi
+      // Window_Message.prototype, jadi cek biasa akan mengira WM sudah dikait
+      // padahal belum (itu yang membuat hook WM tidak terpasang).
+      if (!op || typeof proto.flushTextState !== 'function' ||
+          Object.prototype.hasOwnProperty.call(proto, '__trHookedPC')) return;
+      proto.__trHookedPC = true;
+      proto.processCharacter = function (ts) {
         if (S.on && S.wrap && ts && typeof ts.text === 'string' && typeof ts.buffer === 'string' && wrapEligible(this)) {
           try {
             var c = ts.text.charAt(ts.index);
             if (c && c.charCodeAt(0) >= 0x20 && c !== ' ') {
               var left = typeof ts.startX === 'number' ? ts.startX : 0;
-              // Margin 96px (~10%): Phileas game mengukur pakai this.width
-              // (bukan contents.width), jadi garisnya ~44px terlalu lebar,
-              // ditambah font custom yang diukur ~10% lebih sempit dari
-              // hasil rendernya (beta-8: margin 48px masih memotong 2 huruf
-              // terakhir). Lebih baik bungkus lebih awal daripada kata
-              // terakhir kepotong di tepi kanan.
-              var limit = this.contents.width - 96;
+              // Tembok kanan: teks tidak boleh lewat effW() (lebar dasar
+              // per game). -24px pengaman selisih ukur font.
+              var limit = effW(this) - 24;
               var curX = ts.x + (ts.buffer ? this.textWidth(ts.buffer) : 0);
               if (curX + wordNeed(this, ts.text, ts.index) > limit && curX > left + 1) {
                 this.flushTextState(ts);
@@ -497,7 +515,7 @@
                 // Window_Message yang loop-nya (updateMessage) mengulang
                 // karakter yang sama di frame berikut. Jendela Window_Base
                 // lain (mis. teks pembuka game) tidak punya loop itu:
-                // kalau hook return tanpa memanggil origPC, karakter itu
+                // kalau hook return tanpa memanggil op, karakter itu
                 // hilang selamanya — itu yang membuat kata "Iblis" lenyap
                 // di beta-8. Di jendela lain, gambar saja karakternya.
                 if (this.pause) return;
@@ -507,19 +525,28 @@
             }
           } catch (e) { log('wrapMZ: ' + e); }
         }
-        return origPC.apply(this, arguments);
+        return op.apply(this, arguments);
       };
     }
+    if (isMZ) {
+      hookMZPC(WB);
+      try {
+        var WMP = Window_Message.prototype;
+        if (WMP.processCharacter && WMP.processCharacter !== WB.processCharacter) hookMZPC(WMP);
+      } catch (e) { /* abaikan */ }
+    }
 
-    var origNormal = WB.processNormalCharacter;
-    if (origNormal && !isMZ) {
-      WB.processNormalCharacter = function (ts) {
+    function hookMVNormal(proto) {
+      var op = proto.processNormalCharacter;
+      if (!op || Object.prototype.hasOwnProperty.call(proto, '__trHookedNC')) return;
+      proto.__trHookedNC = true;
+      proto.processNormalCharacter = function (ts) {
         if (S.on && S.wrap && ts && typeof ts.text === 'string' && wrapEligible(this)) {
           try {
             var c = ts.text.charAt(ts.index);
             if (c && c !== '\n' && c !== '\x1b' && c !== ' ') {
               var left = (typeof ts.left === 'number' ? ts.left : (typeof ts.startX === 'number' ? ts.startX : 0));
-              var limit = this.contents.width - 96;
+              var limit = effW(this) - 24;
               var prev = ts.index > 0 ? ts.text.charAt(ts.index - 1) : ' ';
               var wordStart = prev === ' ' || prev === '\n' || c.charCodeAt(0) >= 0x2E80;
               var need = this.textWidth(c);
@@ -549,8 +576,15 @@
             }
           } catch (e) { log('wrap2: ' + e); }
         }
-        return origNormal.apply(this, arguments);
+        return op.apply(this, arguments);
       };
+    }
+    if (!isMZ) {
+      hookMVNormal(WB);
+      try {
+        var WMP2 = Window_Message.prototype;
+        if (WMP2.processNormalCharacter && WMP2.processNormalCharacter !== WB.processNormalCharacter) hookMVNormal(WMP2);
+      } catch (e) { /* abaikan */ }
     }
 
     var BM = Bitmap.prototype;
@@ -576,7 +610,14 @@
       var restoreSize = null;
       try {
         var x0 = typeof a[1] === 'number' ? a[1] : 0;
-        var avail = (typeof a[3] === 'number' && a[3] > 0 ? a[3] : (this.width - x0)) - 2;
+        // Tembok juga berlaku di sini: lebar yang boleh dipakai tidak boleh
+        // lewat lebar dasar per game.
+        var wallW = this.width;
+        try {
+          var pw = (typeof S.textWidth === 'number' && S.textWidth >= 50 && S.textWidth <= 100) ? S.textWidth : 100;
+          wallW = Math.floor(this.width * pw / 100);
+        } catch (e0) { /* abaikan */ }
+        var avail = Math.min(typeof a[3] === 'number' && a[3] > 0 ? a[3] : (this.width - x0), wallW) - 2;
         var plain = String(a[0]).replace(/\x1b(?:[A-Za-z]+\[\d+\]|[A-Za-z]|[\{\}\$\.\|\!\>\<\^])/g, '')
           .replace(/\\[A-Za-z]+\[[^\]]*\]|\\[\{\}\.\|\!\>\<\^\$]/g, '');
         var tw = (typeof this.measureTextWidth === 'function')

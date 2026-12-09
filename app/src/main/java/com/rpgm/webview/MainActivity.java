@@ -48,6 +48,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -1499,6 +1500,10 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
             o.put("en", p.getBoolean("en", true));
             o.put("zh", p.getBoolean("zh", true));
             o.put("wrap", p.getBoolean("wrap", true));
+            // Tembok teks: lebar dasar teks per game, persen dari lebar jendela
+            // (100 = selebar jendela). Makin kecil, makin cepat teks jatuh ke
+            // baris bawah. Disimpan per game di trPrefs.
+            o.put("textWidth", p.getInt("textWidth", 100));
         } catch (Exception ignored) {
             // nilai dasar sudah cukup
         }
@@ -1624,6 +1629,27 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         final CheckBox cbZh = trCheck("Mandarin (Tradisional/Sederhana)", cur.optBoolean("zh", true));
         final CheckBox cbWrap = trCheck("Pecah baris dialog otomatis", cur.optBoolean("wrap", true));
 
+        // Tembok kiri-kanan (tak terlihat): lebar dasar teks per game. Teks
+        // yang mau lewat tembok jatuh ke baris bawah. 100% = selebar jendela.
+        final TextView wallLabel = new TextView(this);
+        wallLabel.setTextColor(Color.LTGRAY);
+        wallLabel.setPadding(dp(4), dp(14), dp(4), dp(2));
+        final int[] wallPct = {Math.max(50, Math.min(100, cur.optInt("textWidth", 100)))};
+        final Runnable paintWall = () -> wallLabel.setText("Lebar teks:  " + wallPct[0]
+                + "%  (tembok kiri-kanan, teks jatuh ke bawah bila lewat)");
+        paintWall.run();
+        final SeekBar wallBar = new SeekBar(this);
+        wallBar.setMax(50); // 0..50 -> 50..100%
+        wallBar.setProgress(wallPct[0] - 50);
+        wallBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar s, int progress, boolean fromUser) {
+                wallPct[0] = 50 + progress;
+                paintWall.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar s) { /* abaikan */ }
+            @Override public void onStopTrackingTouch(SeekBar s) { /* abaikan */ }
+        });
+
         final Button langBtn = new Button(this);
         langBtn.setAllCaps(false);
         final Runnable paintLang = () -> {
@@ -1671,6 +1697,8 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         box.addView(cbEn);
         box.addView(cbZh);
         box.addView(cbWrap);
+        box.addView(wallLabel);
+        box.addView(wallBar);
         box.addView(note);
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
@@ -1681,7 +1709,8 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 .setPositiveButton("Simpan", (d, w) -> {
                     p.edit().putBoolean("on", cbOn.isChecked()).putString("tl", lang[0])
                             .putBoolean("ja", cbJa.isChecked()).putBoolean("en", cbEn.isChecked())
-                            .putBoolean("zh", cbZh.isChecked()).putBoolean("wrap", cbWrap.isChecked()).apply();
+                            .putBoolean("zh", cbZh.isChecked()).putBoolean("wrap", cbWrap.isChecked())
+                            .putInt("textWidth", wallPct[0]).apply();
                     webView.evaluateJavascript("window.__trSettings&&window.__trSettings("
                             + JSONObject.quote(jsSafe(trSettings().toString())) + ")", null);
                     Toast.makeText(this, cbOn.isChecked() ? "Terjemahan aktif" : "Terjemahan dimatikan",

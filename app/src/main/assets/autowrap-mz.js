@@ -190,6 +190,19 @@
     };
     
     function getWrappedText(text, maxWidth, mainWindow, windowMaxLines = 4) {
+        // [player] '\n' asli harus jadi batas paragraf. Game_Message.allText()
+        // menggabungkan baris-baris event dengan '\n' asli, tapi loop di bawah
+        // hanya mengenal spasi dan escape "\\n" sebagai batas kata. Akibatnya
+        // kata terakhir tiap baris menempel ke kata pertama baris berikut,
+        // dan pengukurannya (processAllText me-reset x di '\n') hanya
+        // menghitung bagian sesudah '\n' — jadi kata itu tidak pernah
+        // dibungkus dan kepotong di tepi jendela. Bungkus tiap paragraf
+        // sendiri-sendiri, lalu gabung lagi.
+        if (text.indexOf("\n") !== -1) {
+            return text.split("\n").map(function (p) {
+                return getWrappedText(p, maxWidth, mainWindow, windowMaxLines);
+            }).join("\n");
+        }
         const wrapWindow = new Window_Base(new Rectangle(mainWindow.x, mainWindow.y, maxWidth, mainWindow.height));
         wrapWindow.contents.fontFace = mainWindow.contents.fontFace;
         wrapWindow.contents.fontSize = mainWindow.contents.fontSize;
@@ -325,7 +338,12 @@
 
         const text = $gameMessage.allText();
 
-        const maxWidth = this.width - this.phileasGetWindowMessageMargin();
+        // Tembok: bungkus di lebar dasar per game, diukur dari contents.width
+        // (bukan this.width yang termasuk padding). Dulu memakai this.width,
+        // jadi garisnya ~44px terlalu lebar dan terpotong di tepi kanan.
+        const pct = (typeof window !== 'undefined' && typeof window.__rpgmTextWidth === 'number'
+          && window.__rpgmTextWidth >= 50 && window.__rpgmTextWidth <= 100) ? window.__rpgmTextWidth : 100;
+        const maxWidth = Math.floor(this.contents.width * pct / 100) - 24;
         const wrappedText = getWrappedText(text, maxWidth, this, $gameMessage._numLines).split("\n");
 
         $gameMessage._texts.length = 0;

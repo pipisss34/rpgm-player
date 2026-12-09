@@ -32,10 +32,12 @@
   w.__rpgmAutoWrapInstalled = true;
 
   w.__rpgmAutoWrapOff = false;
+  w.__rpgmTextWidth = 100; // tembok kiri-kanan, persen dari lebar jendela
   w.__rpgmAutoWrapSettings = function (json) {
     try {
       var o = typeof json === 'string' ? JSON.parse(json) : json;
       if (o && typeof o.wrap === 'boolean') w.__rpgmAutoWrapOff = !o.wrap;
+      if (o && typeof o.textWidth === 'number' && o.textWidth >= 50 && o.textWidth <= 100) w.__rpgmTextWidth = o.textWidth;
     } catch (e) { /* abaikan */ }
   };
   function readSettings() {
