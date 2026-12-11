@@ -89,18 +89,22 @@
   var PROT = /\\[A-Za-z]+\[[^\]]*\]|\\[\{\}\.\|\!\>\<\^\$]|\\[nN][cClLrR]?<[^>]*>|\\\\|<\/?[A-Za-z][^>\n]{0,30}>/g;
   function protect(t) {
     var arr = [];
-    var s = t.replace(PROT, function (m) { arr.push(m); return '{' + arr.length + '}'; });
+    var s = t.replace(PROT, function (m) { arr.push(m); return '\u27e6' + arr.length + '\u27e7'; });
     return { s: s, arr: arr };
   }
   function restore(s, arr) {
-    var used = 0;
-    var out = s.replace(/\{\s*(\d+)\s*\}/g, function (m, n) {
+    if (!arr.length) return s;
+    var seen = Object.create(null), used = 0, bad = false;
+    // Google kadang mengubah kurung token; terima varian umumnya, tapi
+    // token hilang/dobel/nomor asing = hasil ditolak, teks asli dipakai.
+    var out = s.replace(/[\u27e6{\[]\s*(\d+)\s*[\u27e7}\]]/g, function (m, n) {
       var v = arr[+n - 1];
-      if (v === undefined) return m;
+      if (v === undefined || seen[n]) { bad = true; return m; }
+      seen[n] = 1;
       used++;
       return v;
     });
-    return used < arr.length ? null : out;
+    return (bad || used !== arr.length) ? null : out;
   }
 
   var RE_LET = /[A-Za-zÀ-ɏ぀-ヿ㐀-鿿豈-﫿ｦ-ﾟ]/;
@@ -120,7 +124,7 @@
   // perlu diterjemahkan? (penyaring lokal murah sebelum bertanya ke server)
   function worth(raw) {
     if (raw.length > 1500) return false;
-    var body = protect(raw).s.replace(/\{\d+\}/g, '');
+    var body = protect(raw).s.replace(/\u27e6\d+\u27e7/g, '');
     if (!RE_LET.test(body)) return false;
     if (outputs[raw]) return false;
     var kana = RE_KANA.test(body), han = RE_HAN.test(body), latin = RE_LATIN.test(body);
@@ -143,21 +147,46 @@
   var queue = [], active = 0, MAXC = 3, pauseUntil = 0, reqId = 0;
   var breakerUntil = 0, slowCount = 0; // pemutus: endpoint lambat -> jangan tahan game
   var waiters = Object.create(null);
+  var batchTimer = 0;
 
   function pump() {
-    while (active < MAXC && queue.length && now() >= pauseUntil) send(queue.shift());
+    while (active < MAXC && queue.length && now() >= pauseUntil) {
+      var first = queue[0];
+      if (!first.batch) { send(queue.shift().raw); continue; }
+      // kumpulkan batch: maks 24 teks / 1200 karakter per permintaan Google
+      var items = [], chars = 0;
+      while (queue.length && queue[0].batch && items.length < 24 && chars < 1200) {
+        var it = queue.shift();
+        items.push(it.raw);
+        chars += it.raw.length;
+      }
+      if (items.length === 1) send(items[0]); else sendBatch(items);
+    }
     if (queue.length && now() < pauseUntil) setTimeout(pump, pauseUntil - now() + 50);
   }
 
-  function enqueue(raw, urgent, ui) {
+  function enqueue(raw, urgent, ui, batch) {
     var k = K(raw);
     if (ui) uiKeys[k] = 1;
     if (pending[k]) return;
     if (failedAt[k] && now() - failedAt[k] < 30000) return;
-    if (!urgent && queue.length > 60) return;
+    if (!urgent && queue.length > 120) return;
     pending[k] = 1;
-    if (urgent) queue.unshift(raw); else queue.push(raw);
-    pump();
+    if (urgent) {
+      queue.unshift({ raw: raw, batch: false });
+      pump();
+    } else {
+      queue.push({ raw: raw, batch: !!batch });
+      if (batch) {
+        // tunggu sebentar supaya teks layar lain ikut satu permintaan
+        if (queue.length >= 24) pump();
+        else if (!batchTimer) {
+          batchTimer = setTimeout(function () { batchTimer = 0; pump(); }, 120);
+        }
+      } else {
+        pump();
+      }
+    }
   }
 
   var screenWaiters = Object.create(null); // kunci -> [fungsi(hasil)]
@@ -190,7 +219,7 @@
     var k = K(raw);
     var pr = protect(raw);
     var body = joinLines(pr.s);
-    if (!RE_LET.test(body.replace(/\{\d+\}/g, ''))) { finish(k, raw, raw); return; }
+    if (!RE_LET.test(body.replace(/\u27e6\d+\u27e7/g, ''))) { finish(k, raw, raw); return; }
     var id = ++reqId;
     active++;
     waiters[id] = { raw: raw, k: k, pr: pr, tl: S.tl };
@@ -203,6 +232,53 @@
     }
   }
 
+  var BATCH_SEP = '\n@@@\n';
+  function sendBatch(raws) {
+    var items = raws.map(function (raw) {
+      var pr = protect(raw);
+      return { raw: raw, k: K(raw), pr: pr, body: joinLines(pr.s) };
+    }).filter(function (it) {
+      if (RE_LET.test(it.body.replace(/\u27e6\d+\u27e7/g, ''))) return true;
+      finish(it.k, it.raw, it.raw);
+      return false;
+    });
+    if (!items.length) return;
+    if (items.length === 1) { send(items[0].raw); return; }
+    var id = ++reqId;
+    active++;
+    waiters[id] = { batch: items, tl: S.tl };
+    setTimeout(function () {
+      var o = waiters[id];
+      if (o) {
+        delete waiters[id]; active--;
+        o.batch.forEach(function (it) { fail(it.k); });
+        pump();
+      }
+    }, 20000);
+    try {
+      T.translate(id, items.map(function (it) { return it.body; }).join(BATCH_SEP), S.tl);
+    } catch (e) {
+      delete waiters[id]; active--;
+      items.forEach(function (it) { fail(it.k); });
+      log('kirim batch: ' + e);
+    }
+  }
+
+  function doneOne(it, res, tl) {
+    if (!res || !res.ok) { fail(it.k); return; }
+    var src = String(res.src || '').toLowerCase();
+    var code = src.indexOf('zh') === 0 ? 'zh' : src.split('-')[0];
+    var tbase = tl.toLowerCase().split('-')[0];
+    var out;
+    if (code === tbase || !S.src[code]) {
+      out = it.raw;
+    } else {
+      var r = restore(String(res.text || ''), it.pr.arr);
+      out = (r === null || !r.replace(/\s+/g, '')) ? it.raw : r;
+    }
+    finish(it.k, it.raw, out);
+  }
+
   w.__trDone = function (id, res) {
     var o = waiters[id];
     if (!o) return;
@@ -210,27 +286,35 @@
     active--;
     try {
       if (!res || !res.ok) {
-        fail(o.k);
+        if (o.batch) o.batch.forEach(function (it) { fail(it.k); });
+        else fail(o.k);
         if (res && (res.code === 429 || res.code === 403)) pauseUntil = now() + 15000;
-      } else {
-        var src = String(res.src || '').toLowerCase();
-        var code = src.indexOf('zh') === 0 ? 'zh' : src.split('-')[0];
-        var tbase = o.tl.toLowerCase().split('-')[0];
-        var out;
-        if (code === tbase || !S.src[code]) {
-          out = o.raw;                       // sudah bahasa tujuan / bahasa sumber tidak dipilih
+      } else if (o.batch) {
+        var parts = String(res.text || '').split(/\n?\s*@@@\s*\n?/);
+        if (parts.length !== o.batch.length) {
+          // pemisah batch diubah Google: kirim ulang satu-satu
+          o.batch.forEach(function (it) {
+            delete pending[it.k];
+            enqueue(it.raw, false, !!uiKeys[it.k], false);
+          });
         } else {
-          var r = restore(String(res.text || ''), o.pr.arr);
-          out = (r === null || !r.replace(/\s+/g, '')) ? o.raw : r;
+          o.batch.forEach(function (it, i) {
+            doneOne(it, { ok: true, src: res.src, text: parts[i] }, o.tl);
+          });
         }
-        finish(o.k, o.raw, out);
+      } else {
+        doneOne(o, res, o.tl);
       }
-    } catch (e) { fail(o.k); log('hasil: ' + e); }
+    } catch (e) {
+      if (o.batch) o.batch.forEach(function (it) { fail(it.k); });
+      else fail(o.k);
+      log('hasil: ' + e);
+    }
     pump();
   };
 
   // hasil sinkron: string (sudah ada / tidak perlu) atau undefined (menunggu / gagal / nonaktif)
-  function getTR(raw, ui, urgent) {
+  function getTR(raw, ui, urgent, batch) {
     if (!S.on || typeof raw !== 'string' || !raw) return undefined;
     var k = K(raw);
     var c = cache[k];
@@ -242,7 +326,7 @@
       neg[raw] = 1; negN++;
       return raw;
     }
-    enqueue(raw, urgent, ui);
+    enqueue(raw, urgent, ui, batch);
     return undefined;
   }
 
@@ -407,9 +491,9 @@
           if (c.code === 101) { cur = []; }
           else if (c.code === 401 && cur) { cur.push(c.parameters[0]); }
           else {
-            if (cur) { getTR(cur.join('\n'), false, false); blocks++; cur = null; }
+            if (cur) { getTR(cur.join('\n'), false, false, true); blocks++; cur = null; }
             if (c.code === 102 && c.parameters[0]) {
-              c.parameters[0].forEach(function (s) { getTR(s, false, false); });
+              c.parameters[0].forEach(function (s) { getTR(s, false, false, true); });
             }
           }
         }
@@ -433,7 +517,7 @@
     WB.drawTextEx = function (text) {
       var a = Array.prototype.slice.call(arguments);
       if (S.on && typeof text === 'string' && text.length > 1) {
-        var v = getTR(text, true, false);
+        var v = getTR(text, true, false, true);
         if (v !== undefined && v !== text) {
           if (S.wrap && typeof Window_Help !== 'undefined' && this instanceof Window_Help) {
             try { v = wrapText(v, this, this.contents.width - 24); } catch (e) { /* abaikan */ }
@@ -609,7 +693,7 @@
       if (!S.on || typeof text !== 'string' || text.length <= 1) return origDraw.apply(this, arguments);
       var a = Array.prototype.slice.call(arguments);
       if (!outputs[text]) {
-        var v = getTR(text, true, false);
+        var v = getTR(text, true, false, true);
         if (v !== undefined && v !== text) a[0] = v;
       }
       // Jendela teks pembuka game menggambar tiap baris 401 lewat
@@ -660,7 +744,7 @@
     }
     function screenTR(t, onReady) {
       if (!S.on || !screenWorth(t)) return t;
-      var v = getTR(t, true, true);
+      var v = getTR(t, true, false, true);
       if (v !== undefined) return v;
       if (onReady) waitScreen(t, onReady);
       return t; // tampil asli dulu, diganti/di-refresh saat terjemahan datang
