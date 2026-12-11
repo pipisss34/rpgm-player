@@ -33,6 +33,11 @@ final class CsvTranslator {
         Res fetch(String text, String tl);
     }
 
+    /** Progres untuk indikator muatan: sel selesai dari total sel baru. */
+    interface Progress {
+        void onProgress(int doneCells, int totalCells);
+    }
+
     static final class Res {
         boolean ok;
         String text = "";
@@ -261,6 +266,12 @@ final class CsvTranslator {
      */
     static Out translate(String csv, String tl, Set<String> srcLangs,
                          Map<String, String> cache, Fetcher fetcher, long deadlineMs) {
+        return translate(csv, tl, srcLangs, cache, fetcher, deadlineMs, null);
+    }
+
+    static Out translate(String csv, String tl, Set<String> srcLangs,
+                         Map<String, String> cache, Fetcher fetcher, long deadlineMs,
+                         Progress progress) {
         Out out = new Out();
         char delim = detectDelim(csv);
         List<List<String>> rows = parse(csv, delim);
@@ -284,6 +295,7 @@ final class CsvTranslator {
         }
 
         if (!todo.isEmpty()) {
+            if (progress != null) progress.onProgress(0, todo.size());
             List<List<String>> chunks = chunk(new ArrayList<>(todo.keySet()));
             ExecutorService pool = Executors.newFixedThreadPool(3);
             try {
@@ -292,7 +304,9 @@ final class CsvTranslator {
                     futs.add(pool.submit((Callable<Map<String, String>>) () ->
                             translateChunk(ch, tl, srcLangs, fetcher)));
                 }
-                for (Future<Map<String, String>> f : futs) {
+                int doneCells = 0;
+                for (int fi = 0; fi < futs.size(); fi++) {
+                    Future<Map<String, String>> f = futs.get(fi);
                     long left = deadlineMs - System.currentTimeMillis();
                     Map<String, String> got = null;
                     try {
@@ -300,6 +314,8 @@ final class CsvTranslator {
                     } catch (Exception e) {
                         got = null;
                     }
+                    doneCells += chunks.get(fi).size();
+                    if (progress != null) progress.onProgress(doneCells, todo.size());
                     if (got == null) {
                         f.cancel(true);
                         continue;

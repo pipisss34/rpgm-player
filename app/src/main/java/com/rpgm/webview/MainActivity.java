@@ -155,6 +155,25 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         rootView.addView(splash, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        // Indikator muatan CSV: tanpa ini layar hitam selama dialog CSV
+        // diterjemahkan pertama kali (berikutnya dari cache, cepat).
+        csvOverlay = new TextView(this);
+        csvOverlay.setTextColor(Color.WHITE);
+        csvOverlay.setTextSize(15);
+        csvOverlay.setGravity(android.view.Gravity.CENTER);
+        csvOverlay.setPadding(dp(20), dp(12), dp(20), dp(12));
+        android.graphics.drawable.GradientDrawable csvBg =
+                new android.graphics.drawable.GradientDrawable();
+        csvBg.setColor(Color.argb(200, 20, 20, 30));
+        csvBg.setCornerRadius(dp(14));
+        csvBg.setStroke(Math.max(1, dp(1)), Color.argb(120, 255, 255, 255));
+        csvOverlay.setBackground(csvBg);
+        csvOverlay.setVisibility(android.view.View.GONE);
+        FrameLayout.LayoutParams csvLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                android.view.Gravity.CENTER);
+        rootView.addView(csvOverlay, csvLp);
+
         setContentView(rootView);
         applyImmersive();
         setupWebView();
@@ -447,7 +466,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 et.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
                 if (limit > 0) et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
                 final boolean[] sent = {false};
-                final AlertDialog dlg = new AlertDialog.Builder(MainActivity.this, R.style.GlassDialogTheme)
+                final AlertDialog dlg = new AlertDialog.Builder(MainActivity.this)
                         .setTitle(title)
                         .setView(et)
                         .setPositiveButton("OK", (d, w) -> deliver(sent, et.getText().toString()))
@@ -1067,7 +1086,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 "Plugin Manager...",
                 "Keluar"
         };
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        new AlertDialog.Builder(this)
                 .setTitle("Pengaturan")
                 .setItems(items, (d, which) -> {
                     switch (which) {
@@ -1102,7 +1121,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 "Edit tata letak (pindah / ubah ukuran / sembunyikan)",
                 "Reset tata letak ke bawaan"
         };
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        new AlertDialog.Builder(this)
                 .setTitle("Pengaturan tombol")
                 .setItems(items, (d, which) -> {
                     switch (which) {
@@ -1122,7 +1141,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                             pad.startEdit();
                             break;
                         case 4:
-                            new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+                            new AlertDialog.Builder(this)
                                     .setTitle("Reset tata letak?")
                                     .setMessage("Semua posisi, ukuran, dan tombol yang disembunyikan kembali ke bawaan.")
                                     .setPositiveButton("Reset", (dd, w) -> pad.resetLayout())
@@ -1141,7 +1160,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         StringBuilder sb = new StringBuilder();
         for (String s : errorLog) sb.append("• ").append(s).append("\n\n");
         if (sb.length() == 0) sb.append("Tidak ada error JavaScript.");
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        new AlertDialog.Builder(this)
                 .setTitle("Log error JS")
                 .setMessage(sb.toString())
                 .setPositiveButton("Tutup", null)
@@ -1388,7 +1407,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         paintTabs.run();
         refilter.run();
 
-        AlertDialog dlg = new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Cheat")
                 .setView(box)
                 .setPositiveButton("Tutup", null)
@@ -1428,7 +1447,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         box.addView(et);
         box.addView(row);
 
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(it.label)
                 .setView(box)
                 .setPositiveButton("Set", (dlg, w) -> {
@@ -1603,6 +1622,24 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     // pernah ditulis; yang disimpan hanya cache ini.
     private Map<String, String> csvCache;
     private final Object csvCacheLock = new Object();
+    private TextView csvOverlay;
+    private final java.util.concurrent.atomic.AtomicInteger csvLoads =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    private void csvOverlayShow(String text) {
+        runOnUiThread(() -> {
+            if (csvOverlay == null || isFinishing()) return;
+            csvOverlay.setText(text);
+            csvOverlay.setVisibility(android.view.View.VISIBLE);
+            csvOverlay.bringToFront();
+        });
+    }
+
+    private void csvOverlayHide() {
+        runOnUiThread(() -> {
+            if (csvOverlay != null) csvOverlay.setVisibility(android.view.View.GONE);
+        });
+    }
 
     private Map<String, String> csvCache() {
         synchronized (csvCacheLock) {
@@ -1663,6 +1700,15 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
             }
             Map<String, String> cache = csvCache();
             CsvTranslator.Out out;
+            // tampilkan indikator hanya bila muatan memang lama (>700ms)
+            csvLoads.incrementAndGet();
+            ui.postDelayed(() -> {
+                if (csvLoads.get() > 0) {
+                    csvOverlayShow("Menerjemahkan dialog CSV\u2026\n"
+                            + "Muatan pertama saja, berikutnya dari cache. File asli tidak diubah.");
+                }
+            }, 700);
+            try {
             synchronized (csvCacheLock) {
                 out = CsvTranslator.translate(text, set.optString("tl", "id"), src, cache,
                         (t, tl) -> {
@@ -1674,7 +1720,13 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                             res.code = r.optInt("code", 0);
                             return res;
                         },
-                        System.currentTimeMillis() + 150000);
+                        System.currentTimeMillis() + 150000,
+                        (doneCells, totalCells) -> csvOverlayShow(
+                                "Menerjemahkan dialog CSV\u2026 " + doneCells + "/" + totalCells + " sel\n"
+                                        + "Muatan pertama saja, berikutnya dari cache. File asli tidak diubah."));
+            }
+            } finally {
+                if (csvLoads.decrementAndGet() <= 0) csvOverlayHide();
             }
             if (out.cacheDirty) saveCsvCache();
             if (out.cells > 0) {
@@ -1792,7 +1844,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 names[i] = TR_LANGS[i][1];
                 if (TR_LANGS[i][0].equals(lang[0])) sel = i;
             }
-            new AlertDialog.Builder(MainActivity.this, R.style.GlassDialogTheme)
+            new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                     .setTitle("Bahasa tujuan")
                     .setSingleChoiceItems(names, sel, (d, which) -> {
                         lang[0] = TR_LANGS[which][0];
@@ -1830,7 +1882,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
 
-        AlertDialog dlg = new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle("Terjemahan otomatis")
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {
