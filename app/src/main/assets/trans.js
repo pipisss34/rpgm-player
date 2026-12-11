@@ -3,6 +3,11 @@
  * - Dialog dicegat lewat Game_Message.allText(); tampilan menunggu terjemahan siap (maks. 3,5 dtk).
  * - Teks UI (menu, pilihan, item, dll.) diterjemahkan saat digambar (Bitmap.drawText / drawTextEx),
  *   lalu jendela di-refresh begitu terjemahan datang.
+ * - Penangkap semua teks layar: plugin yang menggambar sendiri (mis. dialog
+ *   dari file CSV) tetap kena lewat CanvasRenderingContext2D.fillText/
+ *   strokeText, PIXI.Text, dan teks DOM. Diterjemahkan per dialog yang
+ *   sedang dimainkan, bukan seluruh file di awal. Teks berupa gambar
+ *   (sprite/bitmap) tidak bisa diterjemahkan.
  * - Terjemahan lewat jembatan native AndroidTR (endpoint Google gratis), hasilnya disimpan di cache.
  * - Kode kontrol (\C[2], \N[1], \V[1], dst.) dilindungi, baris dipotong ulang sesuai lebar jendela.
  */
@@ -155,6 +160,12 @@
     pump();
   }
 
+  var screenWaiters = Object.create(null); // kunci -> [fungsi(hasil)]
+  function waitScreen(raw, fn) {
+    var k = K(raw);
+    (screenWaiters[k] = screenWaiters[k] || []).push(fn);
+  }
+
   function finish(k, raw, out) {
     delete pending[k];
     cache[k] = out;
@@ -162,6 +173,11 @@
     markDirty();
     slowCount = 0;
     if (uiKeys[k]) { delete uiKeys[k]; refreshSoon(); }
+    var ws = screenWaiters[k];
+    if (ws) {
+      delete screenWaiters[k];
+      if (out !== raw) ws.forEach(function (fn) { try { fn(out); } catch (e) { /* abaikan */ } });
+    }
   }
 
   function fail(k) {
@@ -631,6 +647,98 @@
       try { return origDraw.apply(this, a); }
       finally { if (restoreSize !== null) this.fontSize = restoreSize; }
     };
+
+    // --- penangkap semua teks layar (plugin gambar sendiri / dialog CSV / DOM)
+    // Hanya potongan utuh: kana/han >= 2 karakter, atau latin >= 2 kata.
+    // Fragmen per-karakter/per-kata dari drawTextEx tidak diterjemahkan di
+    // sini (jalur dialog/UI di atas yang menangani), supaya tidak kacau.
+    function screenWorth(t) {
+      if (typeof t !== 'string' || t.length < 2 || t.length > 1500) return false;
+      if (outputs[t] || t.indexOf('\x1b') >= 0) return false;
+      if (RE_KANA.test(t) || RE_HAN.test(t)) return worth(t);
+      return /\s/.test(t.trim()) && worth(t);
+    }
+    function screenTR(t, onReady) {
+      if (!S.on || !screenWorth(t)) return t;
+      var v = getTR(t, true, true);
+      if (v !== undefined) return v;
+      if (onReady) waitScreen(t, onReady);
+      return t; // tampil asli dulu, diganti/di-refresh saat terjemahan datang
+    }
+
+    try {
+      var CTX = w.CanvasRenderingContext2D && w.CanvasRenderingContext2D.prototype;
+      if (CTX && !CTX.__trHooked) {
+        CTX.__trHooked = 1;
+        ['fillText', 'strokeText'].forEach(function (m) {
+          var orig = CTX[m];
+          if (!orig) return;
+          CTX[m] = function (text) {
+            var a = Array.prototype.slice.call(arguments);
+            if (typeof text === 'string') a[0] = screenTR(text, null);
+            return orig.apply(this, a);
+          };
+        });
+      }
+    } catch (e) { log('fillText: ' + e); }
+
+    try {
+      var PT = w.PIXI && w.PIXI.Text && w.PIXI.Text.prototype;
+      var desc = PT && Object.getOwnPropertyDescriptor(PT, 'text');
+      if (desc && desc.set && desc.configurable) {
+        Object.defineProperty(PT, 'text', {
+          configurable: true,
+          enumerable: desc.enumerable,
+          get: desc.get,
+          set: function (v) {
+            var self = this;
+            var out = (typeof v === 'string')
+              ? screenTR(v, function (t) { try { desc.set.call(self, t); } catch (e) { /* abaikan */ } })
+              : v;
+            desc.set.call(this, out);
+          }
+        });
+      }
+    } catch (e) { log('PIXI.Text: ' + e); }
+
+    try {
+      var applyingDom = false;
+      var domScan = function (node) {
+        if (!node || applyingDom) return;
+        if (node.nodeType === 3) {
+          var t = node.nodeValue;
+          if (typeof t === 'string' && t.trim().length >= 2) {
+            var out = screenTR(t, function (tr) {
+              if (node.nodeValue === t) {
+                applyingDom = true;
+                node.nodeValue = tr;
+                applyingDom = false;
+              }
+            });
+            if (out !== t) {
+              applyingDom = true;
+              node.nodeValue = out;
+              applyingDom = false;
+            }
+          }
+          return;
+        }
+        if (node.nodeType !== 1) return;
+        var tag = node.tagName;
+        if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'TEXTAREA' || tag === 'INPUT') return;
+        Array.prototype.slice.call(node.childNodes).forEach(domScan);
+      };
+      if (w.MutationObserver && document.body) {
+        domScan(document.body);
+        new MutationObserver(function (muts) {
+          if (applyingDom || !S.on) return;
+          muts.forEach(function (mu) {
+            if (mu.type === 'characterData') domScan(mu.target);
+            else Array.prototype.slice.call(mu.addedNodes).forEach(domScan);
+          });
+        }).observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+    } catch (e) { log('DOM: ' + e); }
 
     log('siap (' + S.tl + (S.on ? ', aktif' : ', nonaktif') + ', cache ' + Object.keys(cache).length + ')');
   }

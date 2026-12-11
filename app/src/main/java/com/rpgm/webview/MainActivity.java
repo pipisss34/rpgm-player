@@ -129,7 +129,6 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         host = game.host();
         startUrl = "https://" + host + "/index.html";
         src = new SafGameSource(this, Uri.parse(game.uri), game.rootDoc);
-        detectCsvFiles();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("pad_" + game.id, MODE_PRIVATE);
         tyrano = "tyrano".equalsIgnoreCase(getString(R.string.pad_profile).trim());
@@ -1754,6 +1753,10 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
      * 150 dtk); berikutnya dari cache. Gagal/timeout: teks asli dipakai.
      */
     private byte[] translateCsv(String path, byte[] raw) {
+        // Dimatikan: dialog CSV diterjemahkan per dialog di layar oleh
+        // trans.js (penangkap fillText/PIXI.Text/DOM), bukan seluruh file
+        // saat boot. Kode CSV di bawah dipertahankan untuk cadangan.
+        if (true) return raw;
         if (tyrano || raw == null || raw.length == 0 || raw.length > 8 * 1024 * 1024) return raw;
         // Game tanpa file CSV dialog: skip total, tanpa progres.
         if (!csvDialogEnabled(path)) return raw;
