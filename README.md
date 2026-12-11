@@ -21,6 +21,8 @@ Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jan
 - Tombol virtual (D-pad, OK/BATAL/DASH/MENU, PGUP/PGDN, CTRL, TAB, KURSOR mouse virtual, baris ekstra).
 - **Pengaturan tombol**: tahan ikon mata → *Pengaturan tombol*: ukuran, transparansi, getar, **Edit tata letak** (seret untuk memindah, `-`/`+` ubah ukuran, sembunyikan tombol tertentu), **Reset**. Tata letak disimpan **per game**.
 - **Terjemahan otomatis** gaya MTool (Google Translate, perlu internet): tombol `...` → TERJEMAH. Bahasa tujuan, deteksi otomatis ja/en/zh, bisa dimatikan.
+- **Dialog file CSV**: game yang dialognya disimpan plugin di `.csv` diterjemahkan di sumbernya saat file dimuat (XHR/fetch maupun baca `fs` nodeshim), karena dialog CSV sering digambar plugin sendiri dan tidak kena hook dialog biasa. File CSV asli di folder game **tidak diubah**; hasil hanya disimpan di cache (`csvtrcache.json`) dan disajikan ke game. Header kolom, id/kode/nama file, dan kode kontrol (`\C[2]`, `\N[1]`, dst.) dijaga. Pemuatan pertama bisa lama (sel dikirim berkelompok, maks. 150 dtk), berikutnya dari cache. Ikut pengaturan terjemahan per game; matikan terjemahan untuk memuat CSV asli.
+- **UI liquid glass**: launcher dengan latar gambar judul ter-blur + zoom pelan, panel/pill/kartu kaca tembus cahaya dengan kilau specular dan sapuan cahaya di kartu fokus, efek tekan membal, dialog kaca dengan blur latar (Android 12+), dan tombol virtual kaca dengan kilau tepi atas.
 - Save game, localStorage, dan IndexedDB **terpisah per game**.
 - Mode browser dengan shim `require`/`fs` untuk plugin yang butuh NW.js; suara `.ogg`/`.m4a` otomatis dicarikan pasangannya.
 - Menu **Log error JS** untuk melacak masalah (termasuk file yang tidak ketemu, `[404]`).

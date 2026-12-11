@@ -281,6 +281,26 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         final SplashView sv = splash;
         if (sv != null) sv.assetStarted();
 
+        // File CSV dialog: diterjemahkan di sumbernya (cache saja, file asli
+        // di folder game tidak diubah), karena dialog CSV sering digambar
+        // plugin sendiri dan tidak kena hook trans.js.
+        if (isCsv(path)) {
+            try {
+                byte[] raw = readAll(in);
+                closeQuietly(in);
+                byte[] out = translateCsv(path, raw);
+                Map<String, String> hc = new HashMap<>();
+                hc.put("Access-Control-Allow-Origin", "*");
+                hc.put("Content-Length", String.valueOf(out.length));
+                if (sv != null) sv.assetDone();
+                return new WebResourceResponse("text/csv", "utf-8", 200, "OK", hc,
+                        new ByteArrayInputStream(out));
+            } catch (IOException e) {
+                if (sv != null) sv.assetDone();
+                return status(500, "Error");
+            }
+        }
+
         String mime = mimeOf(path);
         String enc = isText(mime) ? "utf-8" : null;
         Map<String, String> h = new HashMap<>();
@@ -427,7 +447,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 et.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE);
                 if (limit > 0) et.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});
                 final boolean[] sent = {false};
-                final AlertDialog dlg = new AlertDialog.Builder(MainActivity.this)
+                final AlertDialog dlg = new AlertDialog.Builder(MainActivity.this, R.style.GlassDialogTheme)
                         .setTitle(title)
                         .setView(et)
                         .setPositiveButton("OK", (d, w) -> deliver(sent, et.getText().toString()))
@@ -502,9 +522,17 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         }
 
         private byte[] readBytes(String p) {
+            return readBytes(p, true);
+        }
+
+        private byte[] readBytes(String p, boolean translateCsvFile) {
             long t0 = System.currentTimeMillis();
             try {
-                return readBytes0(p);
+                byte[] b = readBytes0(p);
+                // Plugin yang membaca dialog CSV lewat fs (nodeshim) juga
+                // dapat versi terjemahan; file aslinya tidak diubah.
+                if (b != null && translateCsvFile && isCsv(p)) b = translateCsv(p, b);
+                return b;
             } finally {
                 slow("fs:" + p, t0);
             }
@@ -538,7 +566,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 File par = f.getParentFile();
                 if (par != null) par.mkdirs();
                 if (append && !f.exists()) {
-                    byte[] old = readBytes(p);
+                    byte[] old = readBytes(p, false);
                     if (old != null) {
                         try (FileOutputStream o = new FileOutputStream(f, false)) {
                             o.write(old);
@@ -1039,7 +1067,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 "Plugin Manager...",
                 "Keluar"
         };
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Pengaturan")
                 .setItems(items, (d, which) -> {
                     switch (which) {
@@ -1074,7 +1102,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 "Edit tata letak (pindah / ubah ukuran / sembunyikan)",
                 "Reset tata letak ke bawaan"
         };
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Pengaturan tombol")
                 .setItems(items, (d, which) -> {
                     switch (which) {
@@ -1094,7 +1122,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                             pad.startEdit();
                             break;
                         case 4:
-                            new AlertDialog.Builder(this)
+                            new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                                     .setTitle("Reset tata letak?")
                                     .setMessage("Semua posisi, ukuran, dan tombol yang disembunyikan kembali ke bawaan.")
                                     .setPositiveButton("Reset", (dd, w) -> pad.resetLayout())
@@ -1113,7 +1141,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         StringBuilder sb = new StringBuilder();
         for (String s : errorLog) sb.append("• ").append(s).append("\n\n");
         if (sb.length() == 0) sb.append("Tidak ada error JavaScript.");
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Log error JS")
                 .setMessage(sb.toString())
                 .setPositiveButton("Tutup", null)
@@ -1360,7 +1388,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         paintTabs.run();
         refilter.run();
 
-        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog dlg = new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Cheat")
                 .setView(box)
                 .setPositiveButton("Tutup", null)
@@ -1400,7 +1428,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         box.addView(et);
         box.addView(row);
 
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle(it.label)
                 .setView(box)
                 .setPositiveButton("Set", (dlg, w) -> {
@@ -1566,6 +1594,105 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         return out;
     }
 
+    private static boolean isCsv(String path) {
+        return path != null && path.toLowerCase(Locale.ROOT).endsWith(".csv");
+    }
+
+    // Cache terjemahan CSV terpisah dari trcache.json milik trans.js supaya
+    // tidak saling menimpa saat disimpan bersamaan. File CSV asli tidak
+    // pernah ditulis; yang disimpan hanya cache ini.
+    private Map<String, String> csvCache;
+    private final Object csvCacheLock = new Object();
+
+    private Map<String, String> csvCache() {
+        synchronized (csvCacheLock) {
+            if (csvCache != null) return csvCache;
+            csvCache = new HashMap<>();
+            File f = new File(getFilesDir(), "csvtrcache.json");
+            if (f.isFile()) {
+                try (InputStream in = new FileInputStream(f)) {
+                    JSONObject o = new JSONObject(new String(readAll(in), StandardCharsets.UTF_8));
+                    java.util.Iterator<String> it = o.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        csvCache.put(k, o.optString(k, ""));
+                    }
+                } catch (Exception ignored) {
+                    // cache rusak: mulai kosong
+                }
+            }
+            return csvCache;
+        }
+    }
+
+    private void saveCsvCache() {
+        synchronized (csvCacheLock) {
+            if (csvCache == null) return;
+            try {
+                File tmp = new File(getFilesDir(), "csvtrcache.tmp");
+                try (FileOutputStream o = new FileOutputStream(tmp)) {
+                    o.write(new JSONObject(csvCache).toString().getBytes(StandardCharsets.UTF_8));
+                }
+                File f = new File(getFilesDir(), "csvtrcache.json");
+                if (!tmp.renameTo(f)) {
+                    f.delete();
+                    tmp.renameTo(f);
+                }
+            } catch (IOException ignored) {
+                // cache hanya optimasi
+            }
+        }
+    }
+
+    /**
+     * Terjemahkan isi CSV dialog untuk disajikan ke game. File asli tidak
+     * diubah. Pemuatan pertama bisa lama (sel dikirim berkelompok, maks.
+     * 150 dtk); berikutnya dari cache. Gagal/timeout: teks asli dipakai.
+     */
+    private byte[] translateCsv(String path, byte[] raw) {
+        if (tyrano || raw == null || raw.length == 0 || raw.length > 8 * 1024 * 1024) return raw;
+        JSONObject set = trSettings();
+        if (!set.optBoolean("on", true)) return raw;
+        try {
+            String text = new String(raw, StandardCharsets.UTF_8);
+            boolean bom = text.startsWith("\uFEFF");
+            if (bom) text = text.substring(1);
+            java.util.Set<String> src = new java.util.HashSet<>();
+            for (String c : new String[]{"ja", "en", "zh"}) {
+                if (set.optBoolean(c, true)) src.add(c);
+            }
+            Map<String, String> cache = csvCache();
+            CsvTranslator.Out out;
+            synchronized (csvCacheLock) {
+                out = CsvTranslator.translate(text, set.optString("tl", "id"), src, cache,
+                        (t, tl) -> {
+                            JSONObject r = fetchTranslate(t, tl);
+                            CsvTranslator.Res res = new CsvTranslator.Res();
+                            res.ok = r.optBoolean("ok", false);
+                            res.text = r.optString("text", "");
+                            res.src = r.optString("src", "");
+                            res.code = r.optInt("code", 0);
+                            return res;
+                        },
+                        System.currentTimeMillis() + 150000);
+            }
+            if (out.cacheDirty) saveCsvCache();
+            if (out.cells > 0) {
+                final String js = "console.error(" + JSONObject.quote("[csv] " + path + ": "
+                        + out.translated + "/" + out.cells + " sel diterjemahkan"
+                        + (out.failed > 0 ? ", " + out.failed + " gagal (teks asli)" : "")
+                        + " (file asli tidak diubah, cache saja)") + ")";
+                runOnUiThread(() -> {
+                    if (!isFinishing() && webView != null) webView.evaluateJavascript(js, null);
+                });
+            }
+            if (out.translated == 0) return raw;
+            return ((bom ? "\uFEFF" : "") + out.csv).getBytes(StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            return raw;
+        }
+    }
+
     /** Jembatan JS: pengaturan, cache terjemahan, dan permintaan terjemah. */
     private final class TransBridge {
         @JavascriptInterface
@@ -1665,7 +1792,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                 names[i] = TR_LANGS[i][1];
                 if (TR_LANGS[i][0].equals(lang[0])) sel = i;
             }
-            new AlertDialog.Builder(MainActivity.this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            new AlertDialog.Builder(MainActivity.this, R.style.GlassDialogTheme)
                     .setTitle("Bahasa tujuan")
                     .setSingleChoiceItems(names, sel, (d, which) -> {
                         lang[0] = TR_LANGS[which][0];
@@ -1703,7 +1830,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         ScrollView sv = new ScrollView(this);
         sv.addView(box);
 
-        AlertDialog dlg = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        AlertDialog dlg = new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Terjemahan otomatis")
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {

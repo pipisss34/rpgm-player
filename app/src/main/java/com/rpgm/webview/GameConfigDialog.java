@@ -87,7 +87,7 @@ final class GameConfigDialog {
                 names[i] = MainActivity.TR_LANGS[i][1];
                 if (MainActivity.TR_LANGS[i][0].equals(lang[0])) sel = i;
             }
-            new AlertDialog.Builder(a)
+            new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                     .setTitle("Bahasa tujuan")
                     .setSingleChoiceItems(names, sel, (d, which) -> {
                         lang[0] = MainActivity.TR_LANGS[which][0];
@@ -122,7 +122,7 @@ final class GameConfigDialog {
 
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Pengaturan: " + g.title)
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {

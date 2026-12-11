@@ -154,7 +154,7 @@ final class PluginManagerDialog {
      * untuk menambah izin tulis; game tidak dihapus, data simpanan aman.
      */
     private static void showPermissionDialog(Activity a) {
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Izin tulis belum ada")
                 .setMessage("Folder game ini ditambahkan sebelum izin tulis ada, jadi Plugin Manager "
                         + "tidak bisa menyimpan (backup plugins.js.bak gagal dibuat). Pilih ulang "
@@ -266,7 +266,7 @@ final class PluginManagerDialog {
 
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Plugin Manager")
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {
@@ -302,7 +302,7 @@ final class PluginManagerDialog {
         ed.setMinHeight(dp(a, 300));
         ScrollView sv = new ScrollView(a);
         sv.addView(ed);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Edit: " + p.name)
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {
@@ -326,7 +326,7 @@ final class PluginManagerDialog {
         ed.setSingleLine();
         ed.setHint("Nama plugin (tanpa .js), contoh: AutoWordWrapMZ");
         ed.setTextColor(Color.WHITE);
-        new AlertDialog.Builder(a, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Tambah plugin")
                 .setView(ed)
                 .setPositiveButton("Buat", (d, w) -> {

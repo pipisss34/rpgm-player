@@ -690,7 +690,7 @@ public class VirtualPad extends View {
         text.setTextSize(base * 0.035f);
         String hint = "Seret untuk memindah. Pilih tombol, lalu - / + untuk ukuran.";
         float hy = tb[0].top - base * 0.04f;
-        fill.setColor(argb(0.6f, 0, 0, 0));
+        fill.setColor(argb(0.45f, 30, 36, 56));
         float tw = text.measureText(hint);
         rect.set(w / 2f - tw / 2f - 16f, hy - base * 0.045f, w / 2f + tw / 2f + 16f, hy + base * 0.018f);
         c.drawRoundRect(rect, 10f, 10f, fill);
@@ -702,7 +702,7 @@ public class VirtualPad extends View {
             boolean enabled = i == TB_DONE || i == TB_RESET || selDpad || selBtn != null;
             if (i == TB_HIDE && selBtn != null && selBtn.kind == EYE) enabled = false;
             boolean on = tbPressed == i;
-            fill.setColor(on ? argb(0.9f, 255, 255, 255) : argb(enabled ? 0.85f : 0.45f, 20, 20, 30));
+            fill.setColor(on ? argb(0.92f, 255, 240, 200) : argb(enabled ? 0.55f : 0.30f, 120, 150, 210));
             stroke.setColor(argb(enabled ? 0.9f : 0.4f, 255, 255, 255));
             c.drawRoundRect(tb[i], 14f, 14f, fill);
             c.drawRoundRect(tb[i], 14f, 14f, stroke);
@@ -1032,12 +1032,25 @@ public class VirtualPad extends View {
         drawArrow(c, dpCx + off, dpCy, 1, 0, t, (dirMask & 2) != 0, op);
     }
 
+    /** Kilau specular liquid glass di tepi atas bentuk (busur terang). */
+    private void glassShine(Canvas c, float l, float t, float r, float b, float op) {
+        float ix = (r - l) * 0.14f, iy = (b - t) * 0.14f;
+        rect.set(l + ix, t + iy, r - ix, b - iy);
+        float old = stroke.getStrokeWidth();
+        stroke.setStrokeWidth(Math.max(1.5f, (b - t) * 0.045f));
+        stroke.setColor(argb(Math.min(1f, op + 0.35f), 255, 255, 255));
+        c.drawArc(rect, 195f, 150f, false, stroke);
+        stroke.setStrokeWidth(old);
+    }
+
     private void drawShape(Canvas c, float l, float t, float r, float b, float rad, boolean on, float op) {
         rect.set(l, t, r, b);
-        fill.setColor(on ? argb(op + 0.25f, 255, 255, 255) : argb(op * 0.55f, 0, 0, 0));
-        stroke.setColor(argb(op + 0.15f, 255, 255, 255));
+        // liquid glass: isi putih tembus cahaya, bukan hitam pekat
+        fill.setColor(on ? argb(op + 0.30f, 255, 240, 200) : argb(op * 0.38f, 220, 235, 255));
+        stroke.setColor(argb(Math.min(1f, op + 0.30f), 255, 255, 255));
         c.drawRoundRect(rect, rad, rad, fill);
         c.drawRoundRect(rect, rad, rad, stroke);
+        glassShine(c, l, t, r, b, op);
     }
 
     private void drawArrow(Canvas c, float ax, float ay, float dx, float dy, float t, boolean on, float op) {
@@ -1054,17 +1067,19 @@ public class VirtualPad extends View {
     private void drawBtn(Canvas c, Btn b, float op) {
         boolean on = b.pressed || (b.kind == MORE && extraOpen) || (b.kind == CURSOR && cursorMode);
         float eff = (b.kind == EYE && hidden) ? Math.max(0.25f, op * 0.7f) : op;
-        fill.setColor(on ? argb(eff + 0.25f, 255, 255, 255) : argb(eff * 0.55f, 0, 0, 0));
-        stroke.setColor(argb(eff + 0.15f, 255, 255, 255));
+        fill.setColor(on ? argb(eff + 0.30f, 255, 240, 200) : argb(eff * 0.38f, 220, 235, 255));
+        stroke.setColor(argb(Math.min(1f, eff + 0.30f), 255, 255, 255));
 
         if (isRect(b)) {
             rect.set(b.cx - b.w / 2f, b.cy - b.h / 2f, b.cx + b.w / 2f, b.cy + b.h / 2f);
             float rr = b.h * 0.3f;
             c.drawRoundRect(rect, rr, rr, fill);
             c.drawRoundRect(rect, rr, rr, stroke);
+            glassShine(c, rect.left, rect.top, rect.right, rect.bottom, eff);
         } else {
             c.drawCircle(b.cx, b.cy, b.w / 2f, fill);
             c.drawCircle(b.cx, b.cy, b.w / 2f, stroke);
+            glassShine(c, b.cx - b.w / 2f, b.cy - b.h / 2f, b.cx + b.w / 2f, b.cy + b.h / 2f, eff);
         }
 
         int fg = on ? argb(0.95f, 20, 20, 30) : argb(eff + 0.35f, 255, 255, 255);

@@ -60,6 +60,7 @@ public class LauncherActivity extends Activity {
     private List<GameStore.Game> games = new ArrayList<>();
     private final List<FrameLayout> cards = new ArrayList<>();
     private final List<ImageView> thumbs = new ArrayList<>();
+    private final List<View> sheens = new ArrayList<>();
     private int cur = -1;
     private int cardW, cardH, gap;
     private boolean touching;
@@ -92,11 +93,11 @@ public class LauncherActivity extends Activity {
         // scrim kiri dan bawah supaya teks terbaca di atas gambar apa pun
         View left = new View(this);
         left.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{Color.argb(235, 12, 12, 20), Color.argb(150, 12, 12, 20), Color.argb(0, 12, 12, 20)}));
+                new int[]{Color.argb(170, 12, 12, 20), Color.argb(90, 12, 12, 20), Color.argb(0, 12, 12, 20)}));
         root.addView(left, new FrameLayout.LayoutParams(-1, -1));
         View bottom = new View(this);
         bottom.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(0, 12, 12, 20), Color.argb(230, 12, 12, 20)}));
+                new int[]{Color.argb(0, 12, 12, 20), Color.argb(185, 12, 12, 20)}));
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-1, 0, Gravity.BOTTOM);
         bl.height = Math.round(getResources().getDisplayMetrics().heightPixels * 0.62f);
         root.addView(bottom, bl);
@@ -108,6 +109,8 @@ public class LauncherActivity extends Activity {
         brand.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         brand.setLetterSpacing(0.12f);
+        brand.setPadding(dp(16), dp(8), dp(16), dp(8));
+        brand.setBackground(Glass.drawable(this, 30, false));
         FrameLayout.LayoutParams brl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
         brl.setMargins(dp(28), dp(20), 0, 0);
         root.addView(brand, brl);
@@ -121,6 +124,8 @@ public class LauncherActivity extends Activity {
         // panel info kiri
         info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
+        info.setBackground(Glass.drawable(this, 28, false));
+        info.setPadding(dp(22), dp(18), dp(22), dp(18));
         info.setGravity(Gravity.START | Gravity.BOTTOM);
         tvEngine = new TextView(this);
         tvEngine.setTextColor(ACCENT);
@@ -175,7 +180,9 @@ public class LauncherActivity extends Activity {
         tvEmpty.setTextColor(Color.argb(220, 255, 255, 255));
         tvEmpty.setGravity(Gravity.CENTER);
         tvEmpty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        root.addView(tvEmpty, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        tvEmpty.setPadding(dp(28), dp(22), dp(28), dp(22));
+        tvEmpty.setBackground(Glass.drawable(this, 28, false));
+        root.addView(tvEmpty, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
 
         hsv.setOnTouchListener((v, e) -> {
             int a = e.getActionMasked();
@@ -211,17 +218,10 @@ public class LauncherActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(18), dp(9), dp(18), dp(9));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(30));
-        if (accent) {
-            g.setColor(ACCENT);
-            t.setTextColor(Color.rgb(20, 20, 30));
-        } else {
-            g.setColor(Color.argb(90, 255, 255, 255));
-            g.setStroke(dp(1), Color.argb(140, 255, 255, 255));
-            t.setTextColor(Color.WHITE);
-        }
-        t.setBackground(g);
+        t.setTextColor(accent ? Color.rgb(20, 20, 30) : Color.WHITE);
+        t.setBackground(Glass.drawable(this, 30, accent));
+        t.setElevation(dp(6));
+        Glass.pressFx(t);
         return t;
     }
 
@@ -286,6 +286,7 @@ public class LauncherActivity extends Activity {
         strip.removeAllViews();
         cards.clear();
         thumbs.clear();
+        sheens.clear();
         big.evictAll();
         cur = -1;
 
@@ -302,7 +303,8 @@ public class LauncherActivity extends Activity {
         cardW = Math.round(cardH * 1.45f);
         gap = dp(14);
         int side = (sw - cardW) / 2;
-        info.setPadding(0, 0, 0, cardH + dp(56));
+        info.setPadding(dp(22), dp(18), dp(22), dp(18));
+        ((FrameLayout.LayoutParams) info.getLayoutParams()).bottomMargin = cardH + dp(44);
         info.setLayoutParams(info.getLayoutParams());
         hsv.setPadding(0, 0, 0, dp(20));
         hsv.setClipToPadding(false);
@@ -353,10 +355,12 @@ public class LauncherActivity extends Activity {
     private FrameLayout card(GameStore.Game g, int idx) {
         FrameLayout c = new FrameLayout(this);
         GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(48, 52, 90), Color.rgb(24, 24, 40)});
-        shape.setCornerRadius(dp(14));
+                new int[]{Color.argb(190, 70, 80, 130), Color.argb(190, 30, 32, 54)});
+        shape.setCornerRadius(dp(20));
+        shape.setStroke(Math.max(1, dp(1)), Color.argb(110, 255, 255, 255));
         c.setBackground(shape);
         c.setClipToOutline(true);
+        c.setElevation(dp(8));
 
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -379,8 +383,17 @@ public class LauncherActivity extends Activity {
         cap.setEllipsize(TextUtils.TruncateAt.END);
         cap.setPadding(dp(10), dp(18), dp(10), dp(8));
         cap.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{Color.argb(0, 0, 0, 0), Color.argb(210, 0, 0, 0)}));
+                new int[]{Color.argb(0, 20, 24, 40), Color.argb(170, 20, 24, 40)}));
         c.addView(cap, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        // kilau kaca yang menyapu kartu saat kartu jadi fokus
+        View sheen = new View(this);
+        sheen.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{Color.argb(0, 255, 255, 255), Color.argb(64, 255, 255, 255),
+                        Color.argb(0, 255, 255, 255)}));
+        sheen.setAlpha(0f);
+        FrameLayout.LayoutParams shp = new FrameLayout.LayoutParams(Math.round(cardW * 0.55f), -1);
+        c.addView(sheen, shp);
+        sheens.add(sheen);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
         lp.rightMargin = gap;
@@ -412,6 +425,13 @@ public class LauncherActivity extends Activity {
                     .alpha(on ? 1f : 0.65f).setDuration(160).start();
             cards.get(k).setForeground(on ? ring() : null);
         }
+        if (i < sheens.size()) {
+            View sheen = sheens.get(i);
+            sheen.animate().cancel();
+            sheen.setTranslationX(-cardW * 0.7f);
+            sheen.setAlpha(1f);
+            sheen.animate().translationX(cardW * 1.1f).alpha(0f).setDuration(750).start();
+        }
         tvTitle.setText(g.title);
         tvEngine.setText(g.engine.isEmpty() ? "GAME WEB" : g.engine.toUpperCase());
         getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("last", g.id).apply();
@@ -420,8 +440,8 @@ public class LauncherActivity extends Activity {
 
     private GradientDrawable ring() {
         GradientDrawable r = new GradientDrawable();
-        r.setCornerRadius(dp(14));
-        r.setStroke(dp(3), ACCENT);
+        r.setCornerRadius(dp(20));
+        r.setStroke(dp(2), Color.argb(235, 255, 240, 200));
         r.setColor(Color.TRANSPARENT);
         return r;
     }
@@ -444,13 +464,39 @@ public class LauncherActivity extends Activity {
 
     private void applyBackground(Bitmap bm) {
         ImageView nxt = front == bgA ? bgB : bgA;
-        nxt.setImageBitmap(bm);
+        nxt.setImageBitmap(blurred(bm));
         nxt.animate().cancel();
         front.animate().cancel();
         nxt.setAlpha(0f);
         nxt.animate().alpha(1f).setDuration(380).start();
         front.animate().alpha(0f).setDuration(380).start();
         front = nxt;
+        // zoom sangat pelan supaya latar terasa hidup di balik kaca
+        nxt.setScaleX(1.04f);
+        nxt.setScaleY(1.04f);
+        android.animation.ObjectAnimator sx =
+                android.animation.ObjectAnimator.ofFloat(nxt, "scaleX", 1.04f, 1.12f);
+        android.animation.ObjectAnimator sy =
+                android.animation.ObjectAnimator.ofFloat(nxt, "scaleY", 1.04f, 1.12f);
+        sx.setDuration(14000);
+        sy.setDuration(14000);
+        sx.setStartDelay(400);
+        sy.setStartDelay(400);
+        sx.start();
+        sy.start();
+    }
+
+    /** Blur murah: kecilkan bitmap, ImageView meregangkannya lagi jadi lembut. */
+    private static Bitmap blurred(Bitmap bm) {
+        if (bm == null) return null;
+        try {
+            int w = Math.max(24, bm.getWidth() / 10);
+            int h = Math.max(24, bm.getHeight() / 10);
+            Bitmap small = Bitmap.createScaledBitmap(bm, w, h, true);
+            return Bitmap.createScaledBitmap(small, bm.getWidth(), bm.getHeight(), true);
+        } catch (RuntimeException e) {
+            return bm;
+        }
     }
 
     // ---------------------------------------------------------------- aksi
@@ -515,7 +561,7 @@ public class LauncherActivity extends Activity {
     private void showDeleteMenu(GameStore.Game g) {
         if (g == null) return;
         String[] items = {"Hapus data simpanan game...", "Hapus dari daftar"};
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle(g.title)
                 .setItems(items, (d, w) -> {
                     if (w == 0) confirmWipe(g);
@@ -525,7 +571,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void confirmWipe(GameStore.Game g) {
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Hapus data simpanan?")
                 .setMessage("Semua save game dan pengaturan milik \"" + g.title
                         + "\" di aplikasi ini akan dihapus. File game di foldermu tidak disentuh.")
@@ -548,7 +594,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void confirmRemove(GameStore.Game g) {
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Hapus dari daftar?")
                 .setMessage("Game dihapus dari daftar. File di foldermu tetap ada. Data simpanan ikut dihapus.")
                 .setPositiveButton("Hapus", (d, w) -> {
@@ -606,7 +652,7 @@ public class LauncherActivity extends Activity {
         io.execute(() -> {
             SafGameSource s = SafGameSource.probe(this, tree);
             if (s == null) {
-                ui.post(() -> new AlertDialog.Builder(this)
+                ui.post(() -> new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                         .setTitle("Game tidak ditemukan")
                         .setMessage("Folder itu tidak berisi index.html (dan tidak ada subfolder www yang berisi "
                                 + "index.html). Pilih folder yang berisi file game RPG Maker.")
