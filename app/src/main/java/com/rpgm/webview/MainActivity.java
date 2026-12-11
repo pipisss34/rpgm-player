@@ -129,6 +129,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         host = game.host();
         startUrl = "https://" + host + "/index.html";
         src = new SafGameSource(this, Uri.parse(game.uri), game.rootDoc);
+        detectCsvFiles();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         prefs = getSharedPreferences("pad_" + game.id, MODE_PRIVATE);
         tyrano = "tyrano".equalsIgnoreCase(getString(R.string.pad_profile).trim());
@@ -1625,6 +1626,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     private TextView csvOverlay;
     private final java.util.concurrent.atomic.AtomicInteger csvLoads =
             new java.util.concurrent.atomic.AtomicInteger();
+    private volatile String csvProgressText;
 
     private void csvOverlayShow(String text) {
         runOnUiThread(() -> {
@@ -1681,6 +1683,71 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         }
     }
 
+    // Deteksi file CSV dialog sekali per buka game: ada .csv di root, csv/,
+    // atau data/ (rekursif terbatas). Tidak ada = fitur CSV mati untuk game
+    // ini, jadi game non-CSV tidak pernah kena progres/terjemahan CSV.
+    private volatile Boolean hasCsvFiles;
+    private final java.util.concurrent.CountDownLatch csvDetectDone =
+            new java.util.concurrent.CountDownLatch(1);
+
+    private void detectCsvFiles() {
+        new Thread(() -> {
+            boolean found = false;
+            try {
+                found = hasCsvIn("/") || hasCsvIn("/csv") || hasCsvRecursive("/data", 3);
+            } catch (Exception ignored) {
+                // deteksi gagal: anggap tidak ada, CSV disajikan asli
+            }
+            hasCsvFiles = found;
+            csvDetectDone.countDown();
+        }, "csv-detect").start();
+    }
+
+    private boolean hasCsvIn(String dir) {
+        String[] names = src.list(dir);
+        if (names == null) return false;
+        for (String n : names) {
+            if (n.toLowerCase(Locale.ROOT).endsWith(".csv")) return true;
+        }
+        return false;
+    }
+
+    private boolean hasCsvRecursive(String dir, int depth) {
+        String[] names = src.list(dir);
+        if (names == null) return false;
+        for (String n : names) {
+            if (n.toLowerCase(Locale.ROOT).endsWith(".csv")) return true;
+        }
+        if (depth <= 0) return false;
+        int visited = 0;
+        for (String n : names) {
+            String ln = n.toLowerCase(Locale.ROOT);
+            if (ln.endsWith(".json") || ln.endsWith(".js") || ln.endsWith(".png")
+                    || ln.endsWith(".jpg") || ln.endsWith(".ogg") || ln.endsWith(".m4a")
+                    || ln.endsWith(".txt") || ln.endsWith(".html")) continue; // file, bukan folder
+            if (++visited > 200) break;
+            if (hasCsvRecursive(dir + "/" + n, depth - 1)) return true;
+        }
+        return false;
+    }
+
+    private boolean csvDialogEnabled(String path) {
+        Boolean has = hasCsvFiles;
+        if (has == null) {
+            try {
+                csvDetectDone.await(3, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            has = hasCsvFiles;
+        }
+        if (has != null) return has;
+        // deteksi belum selesai: hanya CSV di lokasi dialog yang diterjemahkan
+        String p = path.toLowerCase(Locale.ROOT);
+        return p.startsWith("/data/") || p.startsWith("/csv/")
+                || p.indexOf('/', 1) < 0;
+    }
+
     /**
      * Terjemahkan isi CSV dialog untuk disajikan ke game. File asli tidak
      * diubah. Pemuatan pertama bisa lama (sel dikirim berkelompok, maks.
@@ -1688,6 +1755,8 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
      */
     private byte[] translateCsv(String path, byte[] raw) {
         if (tyrano || raw == null || raw.length == 0 || raw.length > 8 * 1024 * 1024) return raw;
+        // Game tanpa file CSV dialog: skip total, tanpa progres.
+        if (!csvDialogEnabled(path)) return raw;
         JSONObject set = trSettings();
         if (!set.optBoolean("on", true)) return raw;
         try {
@@ -1700,14 +1769,12 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
             }
             Map<String, String> cache = csvCache();
             CsvTranslator.Out out;
-            // tampilkan indikator hanya bila muatan memang lama (>700ms)
+            // Indikator hanya untuk CSV dialog yang benar-benar menerjemahkan
+            // sel baru dalam jumlah berarti dan muatannya lama. Game non-CSV
+            // (atau CSV yang semua selnya sudah di cache / tidak layak
+            // diterjemahkan) tidak boleh kena overlay sama sekali.
+            final long csvStart = System.currentTimeMillis();
             csvLoads.incrementAndGet();
-            ui.postDelayed(() -> {
-                if (csvLoads.get() > 0) {
-                    csvOverlayShow("Menerjemahkan dialog CSV\u2026\n"
-                            + "Muatan pertama saja, berikutnya dari cache. File asli tidak diubah.");
-                }
-            }, 700);
             try {
             synchronized (csvCacheLock) {
                 out = CsvTranslator.translate(text, set.optString("tl", "id"), src, cache,
@@ -1721,12 +1788,28 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                             return res;
                         },
                         System.currentTimeMillis() + 150000,
-                        (doneCells, totalCells) -> csvOverlayShow(
-                                "Menerjemahkan dialog CSV\u2026 " + doneCells + "/" + totalCells + " sel\n"
-                                        + "Muatan pertama saja, berikutnya dari cache. File asli tidak diubah."));
+                        (doneCells, totalCells) -> {
+                            if (totalCells < 10) return;
+                            String msg = "Menerjemahkan dialog CSV\u2026 "
+                                    + doneCells + "/" + totalCells + " sel\n"
+                                    + "Muatan pertama saja, berikutnya dari cache. File asli tidak diubah.";
+                            csvProgressText = msg;
+                            if (System.currentTimeMillis() - csvStart >= 700) {
+                                csvOverlayShow(msg);
+                            } else if (doneCells == 0) {
+                                ui.postDelayed(() -> {
+                                    if (csvLoads.get() > 0 && csvProgressText != null) {
+                                        csvOverlayShow(csvProgressText);
+                                    }
+                                }, 700);
+                            }
+                        });
             }
             } finally {
-                if (csvLoads.decrementAndGet() <= 0) csvOverlayHide();
+                if (csvLoads.decrementAndGet() <= 0) {
+                    csvProgressText = null;
+                    csvOverlayHide();
+                }
             }
             if (out.cacheDirty) saveCsvCache();
             if (out.cells > 0) {
