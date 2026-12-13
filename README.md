@@ -1,10 +1,18 @@
 # RPGM Player
 
 [![Build APK](https://img.shields.io/github/actions/workflow/status/pipisss34/rpgm-player/build.yml?branch=main&label=build&logo=github)](https://github.com/pipisss34/rpgm-player/actions/workflows/build.yml)
-[![Release](https://img.shields.io/github/v/release/pipisss34/rpgm-player?include_prereleases&label=release&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
+[![Release](https://img.shields.io/github/v/release/pipisss34/rpgm-player?label=release&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
 [![Downloads](https://img.shields.io/github/downloads/pipisss34/rpgm-player/total?label=downloads&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?logo=android&logoColor=white)](https://github.com/pipisss34/rpgm-player/releases)
 [![RPG Maker MV/MZ](https://img.shields.io/badge/RPG%20Maker-MV%20%2F%20MZ-blue)](https://github.com/pipisss34/rpgm-player)
+
+<p align="center">
+  <a href="https://t.me/+8FfTdwKIWZQwMWM1" class="banner-item">
+    <img src="https://stok-gambar-cakman.sirv.com/Banner/1001790357-picsay.avif" alt="grub telegram" width="100%">
+  </a>
+</p>
+<h3 align="center"><a href="https://t.me/+8FfTdwKIWZQwMWM1">Gabung Grup Telegram</a></h3>
+<p align="center">Dapatkan update game terbaru setiap hari!</p>
 
 Pemutar game **RPG Maker MV/MZ** untuk Android, dengan konsep seperti PPSSPP: aplikasinya satu, **game dipilih sendiri** dari penyimpanan HP. Tidak ada game yang ikut di dalam APK.
 
@@ -67,11 +75,11 @@ teks yang sudah diterjemahkan, menebak MV/MZ dari bentuk
 `processCharacter`, dan bisa bentrok dengan plugin wrap bawaan game.
 Tiga penyebab itu sekarang ditangani di `autowrap.js`.
 
-## Batasan (beta)
+## Batasan
 
 - Hanya RPG Maker MV/MZ (HTML5). Game yang memaksa `child_process`, `nw.gui`, dll. tidak akan jalan penuh.
 - Game yang dienkripsi dengan format khusus pihak ketiga belum didukung.
-- Ini versi beta: lapor bug lewat **Issues** (sertakan nama game, engine, dan isi Log error JS).
+- Lapor bug lewat **Issues** (sertakan nama game, engine, dan isi Log error JS).
 
 Aplikasi ini tidak menyertakan atau mendistribusikan game apa pun. Mainkan hanya game yang kamu miliki/berhak pakai.
 
@@ -82,7 +90,7 @@ bash push.sh rpgm-player          # buat repo publik + push
 bash setup-signing.sh USER/rpgm-player   # sekali: isi Secrets keystore
 ```
 
-Workflow membuat **pre-release** `beta-<nomor>` berisi APK di setiap push.
+Workflow membuat **release** versi stabil `v1.0.<nomor>` berisi APK di setiap push.
 
 Secrets (diisi `setup-signing.sh`): `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Tanpa Secrets, APK ditandatangani debug key (jalan, tapi update antar-build bisa gagal menimpa).
 Keystore **tidak boleh** di-commit (sudah di `.gitignore`); cadangkan file `~/rpgm-player-release.jks`.
