@@ -74,7 +74,6 @@ jobs:
           NAME="RPGM-Player-$TAG.apk"
           cp app/build/outputs/apk/release/*.apk "$NAME"
           gh release create "$TAG" "$NAME" \
-            --latest \
             --target "$GITHUB_SHA" \
             --title "RPGM Player $TAG" \
             --notes "Rilis stabil $TAG (build #${{ github.run_number }} dari commit ${GITH
