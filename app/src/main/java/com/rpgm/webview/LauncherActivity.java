@@ -58,6 +58,9 @@ public class LauncherActivity extends Activity {
     private TextView tvEngine, tvTitle, tvEmpty;
 
     private List<GameStore.Game> games = new ArrayList<>();
+    private final java.util.Set<String> missing = new java.util.HashSet<>();
+    private final List<TextView> badges = new ArrayList<>();
+    private TextView playPill;
     private final List<FrameLayout> cards = new ArrayList<>();
     private final List<ImageView> thumbs = new ArrayList<>();
     private final List<View> sheens = new ArrayList<>();
@@ -146,6 +149,7 @@ public class LauncherActivity extends Activity {
         LinearLayout acts = new LinearLayout(this);
         acts.setOrientation(LinearLayout.HORIZONTAL);
         TextView play = pill("▶  MAINKAN", true);
+        playPill = play;
         play.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         play.setPadding(dp(28), dp(12), dp(28), dp(12));
         play.setOnClickListener(v -> play(current()));
@@ -287,6 +291,8 @@ public class LauncherActivity extends Activity {
         cards.clear();
         thumbs.clear();
         sheens.clear();
+        badges.clear();
+        missing.clear();
         big.evictAll();
         cur = -1;
 
@@ -337,6 +343,22 @@ public class LauncherActivity extends Activity {
                     if (GameCovers.ensure(this, g, s)) ui.post(() -> onCoverReady(g.id, idx));
                 } catch (RuntimeException ignored) {
                 }
+            });
+        }
+        // deteksi folder game yang sudah tidak ada / izinnya dicabut:
+        // kartu otomatis abu-abu + badge, tanpa menghapus dari daftar
+        for (int i = 0; i < games.size(); i++) {
+            final GameStore.Game g = games.get(i);
+            final int idx = i;
+            io.execute(() -> {
+                boolean ok;
+                try {
+                    SafGameSource s = new SafGameSource(this, Uri.parse(g.uri), g.rootDoc);
+                    ok = s.length("/index.html") >= 0;
+                } catch (RuntimeException e) {
+                    ok = false;
+                }
+                if (!ok) ui.post(() -> markMissing(g.id, idx));
             });
         }
         io.execute(this::updateDynamicShortcuts);
@@ -394,6 +416,24 @@ public class LauncherActivity extends Activity {
         FrameLayout.LayoutParams shp = new FrameLayout.LayoutParams(Math.round(cardW * 0.55f), -1);
         c.addView(sheen, shp);
         sheens.add(sheen);
+        // badge folder hilang (tampil setelah deteksi selesai)
+        TextView badge = new TextView(this);
+        badge.setText("FOLDER TIDAK DITEMUKAN");
+        badge.setTextColor(Color.WHITE);
+        badge.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        badge.setGravity(Gravity.CENTER);
+        badge.setPadding(dp(10), dp(5), dp(10), dp(5));
+        GradientDrawable badgeBg = new GradientDrawable();
+        badgeBg.setColor(Color.argb(215, 90, 90, 98));
+        badgeBg.setCornerRadius(dp(20));
+        badgeBg.setStroke(Math.max(1, dp(1)), Color.argb(160, 255, 255, 255));
+        badge.setBackground(badgeBg);
+        badge.setVisibility(View.GONE);
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        blp.topMargin = dp(10);
+        c.addView(badge, blp);
+        badges.add(badge);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
         lp.rightMargin = gap;
@@ -421,8 +461,9 @@ public class LauncherActivity extends Activity {
         GameStore.Game g = games.get(i);
         for (int k = 0; k < cards.size(); k++) {
             boolean on = k == i;
+            boolean miss = missing.contains(games.get(k).id);
             cards.get(k).animate().scaleX(on ? 1f : 0.88f).scaleY(on ? 1f : 0.88f)
-                    .alpha(on ? 1f : 0.65f).setDuration(160).start();
+                    .alpha(miss ? (on ? 0.55f : 0.4f) : (on ? 1f : 0.65f)).setDuration(160).start();
             cards.get(k).setForeground(on ? ring() : null);
         }
         if (i < sheens.size()) {
@@ -433,7 +474,7 @@ public class LauncherActivity extends Activity {
             sheen.animate().translationX(cardW * 1.1f).alpha(0f).setDuration(750).start();
         }
         tvTitle.setText(g.title);
-        tvEngine.setText(g.engine.isEmpty() ? "GAME WEB" : g.engine.toUpperCase());
+        updateInfoState();
         getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("last", g.id).apply();
         showBackground(g, false);
     }
@@ -501,8 +542,50 @@ public class LauncherActivity extends Activity {
 
     // ---------------------------------------------------------------- aksi
 
+    private void markMissing(String id, int idx) {
+        if (idx >= games.size() || !games.get(idx).id.equals(id)) return;
+        missing.add(id);
+        // abu-abu: sampul grayscale, kartu redup, badge tampil
+        android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
+        cm.setSaturation(0f);
+        if (idx < thumbs.size()) {
+            thumbs.get(idx).setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
+        }
+        if (idx < badges.size()) badges.get(idx).setVisibility(View.VISIBLE);
+        if (idx < cards.size()) cards.get(idx).setAlpha(idx == cur ? 0.55f : 0.4f);
+        if (idx == cur) updateInfoState();
+    }
+
+    private void updateInfoState() {
+        GameStore.Game g = current();
+        boolean miss = g != null && missing.contains(g.id);
+        tvTitle.setTextColor(miss ? Color.rgb(170, 170, 178) : Color.WHITE);
+        tvEngine.setText(miss ? "FOLDER TIDAK DITEMUKAN"
+                : (g == null || g.engine.isEmpty() ? "GAME WEB" : g.engine.toUpperCase()));
+        if (playPill != null) {
+            playPill.setText(miss ? "FOLDER HILANG" : "▶  MAINKAN");
+            playPill.setAlpha(miss ? 0.45f : 1f);
+        }
+    }
+
+    private void showMissingDialog(GameStore.Game g) {
+        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+                .setTitle(g.title)
+                .setMessage("Folder game ini tidak ditemukan. Mungkin sudah dipindah, "
+                        + "dihapus, atau izin foldernya dicabut.\n\n"
+                        + "Kembalikan foldernya lalu buka lagi aplikasi ini, "
+                        + "atau hapus game ini dari daftar.")
+                .setPositiveButton("Hapus dari daftar", (d, w) -> confirmRemove(g))
+                .setNegativeButton("Tutup", null)
+                .show();
+    }
+
     private void play(GameStore.Game g) {
         if (g == null) return;
+        if (missing.contains(g.id)) {
+            showMissingDialog(g);
+            return;
+        }
         Intent i = new Intent(this, MainActivity.class);
         i.putExtra(MainActivity.EXTRA_GAME_ID, g.id);
         startActivity(i);

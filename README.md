@@ -1,5 +1,11 @@
 # RPGM Player
 
+[![Build APK](https://img.shields.io/github/actions/workflow/status/pipisss34/rpgm-player/build.yml?branch=main&label=build&logo=github)](https://github.com/pipisss34/rpgm-player/actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/pipisss34/rpgm-player?include_prereleases&label=release&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
+[![Downloads](https://img.shields.io/github/downloads/pipisss34/rpgm-player/total?label=downloads&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
+[![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?logo=android&logoColor=white)](https://github.com/pipisss34/rpgm-player/releases)
+[![RPG Maker MV/MZ](https://img.shields.io/badge/RPG%20Maker-MV%20%2F%20MZ-blue)](https://github.com/pipisss34/rpgm-player)
+
 Pemutar game **RPG Maker MV/MZ** untuk Android, dengan konsep seperti PPSSPP: aplikasinya satu, **game dipilih sendiri** dari penyimpanan HP. Tidak ada game yang ikut di dalam APK.
 
 ## Cara pakai
@@ -10,7 +16,7 @@ Tampilan launcher: landscape ala Game Space. Latar belakang berganti mengikuti g
 2. Buka aplikasi, tap **+ TAMBAH GAME**, pilih folder game (folder yang berisi `index.html`, atau yang punya subfolder `www` berisi `index.html`).
 3. Geser kartu ke game yang diinginkan, tap **MAINKAN**. Tombol lain: **PENGATURAN** (per game), **PINTASAN** (ikon game di layar utama HP), **HAPUS**.
 
-Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jangan pindahkan/hapus foldernya selama masih dipakai.
+Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jangan pindahkan/hapus foldernya selama masih dipakai. Kalau foldernya hilang/dipindah, kartunya otomatis abu-abu dengan badge **FOLDER TIDAK DITEMUKAN** (tidak dihapus dari daftar); kembalikan foldernya lalu buka lagi aplikasi, atau hapus dari daftar lewat dialognya.
 
 > Android 11+ tidak mengizinkan memilih folder root penyimpanan, `Download` (akar), atau `Android/data`. Taruh game di folder biasa, misalnya `Documents/Game/NamaGame`.
 
