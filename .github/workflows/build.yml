@@ -76,5 +76,5 @@ jobs:
           gh release create "$TAG" "$NAME" \
             --target "$GITHUB_SHA" \
             --title "RPGM Player $TAG" \
-            --notes "Rilis stabil $TAG (build #${{ github.run_number }} dari commit ${GITH
+            --notes "Rilis stabil $TAG. Laporkan bug lewat Issues."
           echo "### Release: $TAG" >> "$GITHUB_STEP_SUMMARY"
