@@ -16,7 +16,7 @@ Tampilan launcher: landscape ala Game Space. Latar belakang berganti mengikuti g
 2. Buka aplikasi, tap **+ TAMBAH GAME**, pilih folder game (folder yang berisi `index.html`, atau yang punya subfolder `www` berisi `index.html`).
 3. Geser kartu ke game yang diinginkan, tap **MAINKAN**. Tombol lain: **PENGATURAN** (per game), **PINTASAN** (ikon game di layar utama HP), **HAPUS**.
 
-Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jangan pindahkan/hapus foldernya selama masih dipakai. Kalau foldernya hilang/dipindah, kartunya otomatis abu-abu dengan badge **FOLDER TIDAK DITEMUKAN** (tidak dihapus dari daftar); kembalikan foldernya lalu buka lagi aplikasi, atau hapus dari daftar lewat dialognya.
+Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jangan pindahkan/hapus foldernya selama masih dipakai. Kalau foldernya hilang/dipindah, kartunya otomatis abu-abu dengan badge **FOLDER TIDAK DITEMUKAN** (tidak dihapus dari daftar); klik kartunya untuk popup **Cari & pilih folder** (data simpanan dan pengaturan tetap dipakai) atau **Hapus game**.
 
 > Android 11+ tidak mengizinkan memilih folder root penyimpanan, `Download` (akar), atau `Android/data`. Taruh game di folder biasa, misalnya `Documents/Game/NamaGame`.
 

@@ -61,6 +61,7 @@ public class LauncherActivity extends Activity {
     private final java.util.Set<String> missing = new java.util.HashSet<>();
     private final List<TextView> badges = new ArrayList<>();
     private TextView playPill;
+    private String relinkId; // game yang sedang dicarikan folder pengganti
     private final List<FrameLayout> cards = new ArrayList<>();
     private final List<ImageView> thumbs = new ArrayList<>();
     private final List<View> sheens = new ArrayList<>();
@@ -573,9 +574,13 @@ public class LauncherActivity extends Activity {
                 .setTitle(g.title)
                 .setMessage("Folder game ini tidak ditemukan. Mungkin sudah dipindah, "
                         + "dihapus, atau izin foldernya dicabut.\n\n"
-                        + "Kembalikan foldernya lalu buka lagi aplikasi ini, "
-                        + "atau hapus game ini dari daftar.")
-                .setPositiveButton("Hapus dari daftar", (d, w) -> confirmRemove(g))
+                        + "Cari & pilih folder game yang baru (data simpanan dan "
+                        + "pengaturan tetap dipakai), atau hapus game ini dari daftar.")
+                .setPositiveButton("Cari & pilih folder", (d, w) -> {
+                    relinkId = g.id;
+                    pickFolder();
+                })
+                .setNeutralButton("Hapus game", (d, w) -> confirmRemove(g))
                 .setNegativeButton("Tutup", null)
                 .show();
     }
@@ -724,7 +729,11 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req != REQ_PICK || res != RESULT_OK || data == null || data.getData() == null) return;
+        if (req != REQ_PICK) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) {
+            relinkId = null;
+            return;
+        }
         final Uri tree = data.getData();
         try {
             getContentResolver().takePersistableUriPermission(tree,
@@ -735,6 +744,7 @@ public class LauncherActivity extends Activity {
         io.execute(() -> {
             SafGameSource s = SafGameSource.probe(this, tree);
             if (s == null) {
+                relinkId = null;
                 ui.post(() -> new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                         .setTitle("Game tidak ditemukan")
                         .setMessage("Folder itu tidak berisi index.html (dan tidak ada subfolder www yang berisi "
@@ -743,19 +753,43 @@ public class LauncherActivity extends Activity {
                         .show());
                 return;
             }
+            GameStore.Game old = relinkId != null ? GameStore.find(this, relinkId) : null;
+            relinkId = null;
             GameStore.Game g = new GameStore.Game();
             g.uri = tree.toString();
             g.rootDoc = s.rootDocId();
-            g.id = GameStore.makeId(g.uri, g.rootDoc);
-            g.engine = detectEngine(s);
-            g.title = readTitle(s, tree);
-            GameCovers.ensure(this, g, s);
-            GameStore.put(this, g);
+            if (old != null) {
+                // relink: id dipertahankan supaya save, pengaturan tombol,
+                // cache terjemahan, dan pintasan tetap nyambung
+                g.id = old.id;
+                g.title = old.title;
+                g.engine = detectEngine(s);
+                if (g.engine.isEmpty()) g.engine = old.engine;
+                GameCovers.delete(this, g.id);
+                GameCovers.ensure(this, g, s);
+                GameStore.put(this, g);
+                if (!old.uri.equals(g.uri)) {
+                    try {
+                        getContentResolver().releasePersistableUriPermission(Uri.parse(old.uri),
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+            } else {
+                g.id = GameStore.makeId(g.uri, g.rootDoc);
+                g.engine = detectEngine(s);
+                g.title = readTitle(s, tree);
+                GameCovers.ensure(this, g, s);
+                GameStore.put(this, g);
+            }
+            final boolean relinked = old != null;
             getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("last", g.id).apply();
             ui.post(() -> {
                 cur = -1;
                 refresh();
-                Toast.makeText(this, "Ditambahkan: " + g.title, Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, (relinked ? "Folder diganti: " : "Ditambahkan: ") + g.title,
+                        Toast.LENGTH_SHORT).show();
             });
         });
     }
