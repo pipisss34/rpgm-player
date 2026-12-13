@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="320" viewBox="0 0 1280 320" role="img" aria-label="RPGM Player">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0c0c14"/>
+      <stop offset="0.55" stop-color="#1b2140"/>
+      <stop offset="1" stop-color="#3a2a5e"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#a0beff" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe28c"/>
+      <stop offset="1" stop-color="#f0aa28"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd866" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffd866" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1280" height="320" fill="url(#bg)"/>
+  <circle cx="1080" cy="60" r="260" fill="url(#glow)"/>
+  <circle cx="120" cy="300" r="220" fill="#5e7bff" opacity="0.14"/>
+
+  <!-- kartu game kaca -->
+  <g opacity="0.9">
+    <rect x="880" y="70" width="300" height="180" rx="24" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.45"/>
+    <rect x="880" y="70" width="300" height="70" rx="24" fill="#ffffff" opacity="0.10"/>
+    <polygon points="1030,105 1085,160 1030,215 975,160" fill="url(#gold)" opacity="0.9"/>
+    <circle cx="1030" cy="160" r="18" fill="#1b2140"/>
+    <rect x="820" y="105" width="220" height="140" rx="20" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.25" opacity="0.55"/>
+    <rect x="1020" y="105" width="220" height="140" rx="20" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.25" opacity="0.55"/>
+  </g>
+
+  <!-- tombol virtual -->
+  <g font-family="monospace" font-weight="bold" text-anchor="middle">
+    <circle cx="905" cy="272" r="24" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.6"/>
+    <text x="905" y="279" font-size="16" fill="#ffffff">OK</text>
+    <circle cx="970" cy="272" r="24" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.6"/>
+    <text x="970" y="279" font-size="13" fill="#ffffff">MENU</text>
+    <rect x="1015" y="250" width="150" height="44" rx="22" fill="url(#gold)"/>
+    <text x="1090" y="279" font-size="16" fill="#14141e">▶ MAINKAN</text>
+  </g>
+
+  <text x="64" y="118" font-family="monospace" font-size="26" font-weight="bold" letter-spacing="6" fill="#ffd866">EMULATOR ANDROID</text>
+  <text x="60" y="196" font-family="sans-serif" font-size="84" font-weight="900" fill="#ffffff">RPGM PLAYER</text>
+  <text x="64" y="242" font-family="sans-serif" font-size="27" fill="#c8d2e8">Mainkan game RPG Maker MV / MZ langsung dari folder HP</text>
+  <g font-family="monospace" font-size="17" font-weight="bold">
+    <rect x="64" y="262" width="215" height="36" rx="18" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.4"/>
+    <text x="86" y="286" fill="#ffffff">TERJEMAH OTOMATIS</text>
+    <rect x="295" y="262" width="165" height="36" rx="18" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.4"/>
+    <text x="317" y="286" fill="#ffffff">AUTO WORD WRAP</text>
+    <rect x="476" y="262" width="150" height="36" rx="18" fill="url(#glass)" stroke="#ffffff" stroke-opacity="0.4"/>
+    <text x="498" y="286" fill="#ffffff">LIQUID GLASS</text>
+  </g>
+</svg>

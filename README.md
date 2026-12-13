@@ -1,18 +1,12 @@
 # RPGM Player
 
+<p align="center"><img src="banner.svg" alt="RPGM Player — emulator RPG Maker MV/MZ untuk Android" width="100%"></p>
+
 [![Build APK](https://img.shields.io/github/actions/workflow/status/pipisss34/rpgm-player/build.yml?branch=main&label=build&logo=github)](https://github.com/pipisss34/rpgm-player/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/pipisss34/rpgm-player?label=release&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
 [![Downloads](https://img.shields.io/github/downloads/pipisss34/rpgm-player/total?label=downloads&logo=github)](https://github.com/pipisss34/rpgm-player/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B%20(API%2024)-3DDC84?logo=android&logoColor=white)](https://github.com/pipisss34/rpgm-player/releases)
 [![RPG Maker MV/MZ](https://img.shields.io/badge/RPG%20Maker-MV%20%2F%20MZ-blue)](https://github.com/pipisss34/rpgm-player)
-
-<p align="center">
-  <a href="https://t.me/+8FfTdwKIWZQwMWM1" class="banner-item">
-    <img src="https://stok-gambar-cakman.sirv.com/Banner/1001790357-picsay.avif" alt="grub telegram" width="100%">
-  </a>
-</p>
-<h3 align="center"><a href="https://t.me/+8FfTdwKIWZQwMWM1">Gabung Grup Telegram</a></h3>
-<p align="center">Dapatkan update game terbaru setiap hari!</p>
 
 Pemutar game **RPG Maker MV/MZ** untuk Android, dengan konsep seperti PPSSPP: aplikasinya satu, **game dipilih sendiri** dari penyimpanan HP. Tidak ada game yang ikut di dalam APK.
 
