@@ -65,17 +65,17 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Buat GitHub Release (pre-release / beta)
+      - name: Buat GitHub Release (versi stabil)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          TAG="beta-${{ github.run_number }}"
+          TAG="v1.0.${{ github.run_number }}"
           NAME="RPGM-Player-$TAG.apk"
           cp app/build/outputs/apk/release/*.apk "$NAME"
           gh release create "$TAG" "$NAME" \
-            --prerelease \
+            --latest \
             --target "$GITHUB_SHA" \
-            --title "Beta $TAG" \
-            --notes "Build otomatis #${{ github.run_number }} dari commit ${GITHUB_SHA::7}. Versi beta: laporkan bug lewat Issues."
+            --title "RPGM Player $TAG" \
+            --notes "Rilis stabil $TAG (build #${{ github.run_number }} dari commit ${GITH
           echo "### Release: $TAG" >> "$GITHUB_STEP_SUMMARY"
