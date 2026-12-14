@@ -207,6 +207,7 @@ public class LauncherActivity extends Activity {
         });
 
         setContentView(root);
+        UpdateChecker.check(this);
     }
 
     private ImageView bg() {
