@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panduan Lengkap RPGM Player — Emulator RPG Maker MV/MZ Android</title>
+<meta name="description" content="Panduan lengkap RPGM Player: install, menambah game RPG Maker MV/MZ, tombol virtual, terjemahan otomatis, auto word wrap, plugin manager, cheat, dan mengatasi folder game hilang.">
+<link rel="canonical" href="https://pipisss34.github.io/rpgm-player/panduan.html">
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#0b1020;color:#e8ecf8;line-height:1.65}
+.wrap{max-width:820px;margin:0 auto;padding:24px 18px 56px}
+h1{font-size:1.9rem;margin:18px 0 8px}h2{font-size:1.3rem;margin:34px 0 8px}h3{font-size:1.05rem;margin:22px 0 6px}
+p,li{color:#c4cbdf}li{margin:6px 0}ul,ol{padding-left:22px}
+code{background:#1a2242;padding:1px 6px;border-radius:6px;color:#cdd8ff}
+.btn{display:inline-block;background:#5b8cff;color:#fff;text-decoration:none;font-weight:700;padding:12px 24px;border-radius:999px;margin:12px 10px 0 0}
+.btn.alt{background:transparent;border:1px solid #44507a;color:#cdd8ff}
+.note{background:#141b36;border-left:4px solid #5b8cff;border-radius:8px;padding:12px 16px;margin:16px 0}
+a{color:#8fb0ff}footer{margin-top:44px;color:#7d87a5;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<p><a href="./">← RPGM Player</a></p>
+<h1>Panduan Lengkap RPGM Player</h1>
+<p>RPGM Player adalah emulator RPG Maker MV/MZ untuk Android. Game dimainkan langsung dari folder di penyimpanan HP, tanpa menyalin file game ke dalam APK dan tanpa mengubah file asli game.</p>
+<a class="btn" href="https://github.com/pipisss34/rpgm-player/releases">Download versi terbaru</a>
+<a class="btn alt" href="https://github.com/pipisss34/rpgm-player">Lihat di GitHub</a>
+
+<h2>1. Install</h2>
+<ol>
+<li>Download APK terbaru dari halaman rilis di atas.</li>
+<li>Install APK-nya. Android 7.0 ke atas.</li>
+<li>Kalau Android memblokir install dari luar Play Store, izinkan install dari aplikasi yang pean pakai membuka APK.</li>
+</ol>
+<div class="note">Versi lama sebelum popup update harus update manual sekali. Setelah itu, launcher memberi tahu sendiri bila ada versi baru, maksimal sekali sehari saat launcher dibuka.</div>
+
+<h2>2. Menambah game</h2>
+<ol>
+<li>Siapkan folder game RPG Maker MV atau MZ di penyimpanan HP. Folder yang dipilih adalah folder yang berisi <code>index.html</code> game.</li>
+<li>Buka RPGM Player, ketuk tombol tambah game.</li>
+<li>Pilih folder game lewat pemilih folder Android, lalu izinkan aksesnya.</li>
+<li>Game muncul sebagai kartu di launcher. Ketuk kartunya untuk main.</li>
+</ol>
+<p>Struktur folder game umumnya seperti ini:</p>
+<ul>
+<li><code>index.html</code></li>
+<li><code>js/</code> — script engine dan plugin</li>
+<li><code>data/</code> — data game</li>
+<li><code>img/</code>, <code>audio/</code> — gambar dan suara</li>
+</ul>
+<p>Game RPG Maker VX Ace ke bawah, XP, dan engine lain bukan target emulator ini. Yang didukung MV dan MZ.</p>
+
+<h2>3. Folder game hilang atau dipindah</h2>
+<p>Kalau folder game yang terdaftar tidak ditemukan lagi, misalnya dipindah, di-rename, atau izin aksesnya dicabut, kartunya otomatis jadi abu-abu dengan tanda folder tidak ditemukan. Game tidak dihapus dari daftar.</p>
+<ul>
+<li>Ketuk kartu abu-abu itu.</li>
+<li>Pilih <b>Cari &amp; pilih folder</b> untuk menunjuk folder barunya. Save, pengaturan tombol, dan cache terjemahan tetap tersambung karena identitas gamenya dipertahankan.</li>
+<li>Atau pilih <b>Hapus game</b> untuk melepasnya dari daftar. File game di penyimpanan tidak disentuh.</li>
+</ul>
+
+<h2>4. Tombol virtual</h2>
+<ul>
+<li>D-pad dan tombol aksi tampil di atas game.</li>
+<li>Posisi dan ukuran tombol bisa diatur lewat editor layout tombol.</li>
+<li>Pengaturan tombol tersimpan per game.</li>
+</ul>
+
+<h2>5. Terjemahan otomatis</h2>
+<p>RPGM Player menerjemahkan teks yang muncul di layar, per dialog yang sedang dimainkan, termasuk dialog dari plugin yang menggambar teksnya sendiri, misalnya plugin dialog berbasis CSV.</p>
+<ul>
+<li>Bahasa sumber terdeteksi otomatis: Jepang, Inggris, dan Tionghoa Tradisional.</li>
+<li>Bahasa tujuan dan sumber bisa diatur di pengaturan terjemahan per game.</li>
+<li>File asli game tidak diubah. Hasil terjemahan hanya disimpan di cache aplikasi.</li>
+<li>Teks yang berupa gambar atau sprite tidak bisa diterjemahkan, karena bukan teks.</li>
+<li>Dialog yang belum pernah diterjemahkan bisa tampil bahasa asli sebentar, lalu berubah begitu hasil terjemahan tiba. Dialog yang sama berikutnya langsung tampil dari cache.</li>
+<li>Kecepatan terjemahan pertama bergantung jaringan.</li>
+</ul>
+
+<h2>6. Auto word wrap dan lebar teks</h2>
+<p>Dialog hasil terjemahan yang lebih panjang dari aslinya dibungkus otomatis supaya tidak keluar kotak dialog, untuk MV maupun MZ. Lebar teks bisa diatur per game antara 50 sampai 100 persen. Kalau dialog masih terasa sempit atau terlalu lebar, ubah pengaturan lebar teksnya lalu coba dialog yang sama lagi.</p>
+
+<h2>7. Pengaturan per game</h2>
+<ul>
+<li>Pengaturan terjemahan dan lebar teks.</li>
+<li>Layout tombol virtual.</li>
+<li>Plugin Manager: mengaktifkan dan menonaktifkan plugin game. Perubahan plugin ditulis ke overlay aplikasi, file asli game tetap utuh.</li>
+<li>Cheat dan log JavaScript untuk membantu memeriksa error game.</li>
+</ul>
+<div class="note">Kalau game error atau layar hitam, buka log JavaScript-nya dan sertakan isinya saat melapor lewat Issues di GitHub. Itu jauh lebih membantu daripada sekadar bilang error.</div>
+
+<h2>8. Update aplikasi</h2>
+<p>Saat launcher dibuka, RPGM Player memeriksa rilis terbaru di GitHub maksimal sekali sehari. Kalau ada versi baru, muncul popup dengan pilihan Download atau Nanti. Saat offline atau pemeriksaan gagal, popup tidak mengganggu.</p>
+
+<h2>9. Tanya jawab</h2>
+<h3>Kenapa dialog tidak terjemahan?</h3>
+<p>Periksa pengaturan terjemahan game itu sudah menyala dan bahasa sumbernya sesuai. Kalau teksnya bagian dari gambar, memang tidak bisa diterjemahkan. Dialog pertama juga butuh jaringan untuk diterjemahkan.</p>
+<h3>Kenapa kartu game abu-abu?</h3>
+<p>Foldernya tidak ditemukan atau izin aksesnya hilang. Ketuk kartunya, lalu cari dan pilih foldernya lagi.</p>
+<h3>Apakah file game saya diubah?</h3>
+<p>Tidak. Terjemahan disimpan di cache, perubahan plugin di overlay aplikasi. Folder game asli tidak ditulis.</p>
+<h3>Save game di mana?</h3>
+<p>Save tersimpan di data aplikasi dan tersambung ke identitas game di launcher. Menunjuk ulang folder lewat kartu abu-abu mempertahankan save itu.</p>
+
+<footer><a href="./">RPGM Player</a> · <a href="https://github.com/pipisss34/rpgm-player/releases">Download</a> · <a href="https://github.com/pipisss34/rpgm-player/issues">Lapor bug</a></footer>
+</div>
+</body>
+</html>
