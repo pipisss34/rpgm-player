@@ -13,6 +13,8 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -57,7 +59,8 @@ final class GlobalSettings {
         return t;
     }
 
-    static void show(Activity a, Runnable onChanged, Runnable pickPhoto) {
+    static void show(Activity a, Runnable onChanged, Runnable pickPhoto,
+            Runnable pickBg, Runnable applyBg) {
         UiTheme.Def d = UiTheme.def(a);
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -118,6 +121,86 @@ final class GlobalSettings {
                     onChanged.run();
                 }));
         box.addView(rRunning);
+        TextView rOrient = row(a, "Orientasi launcher",
+                UiTheme.ORIENT_NAMES[UiTheme.orientation(a)]);
+        rOrient.setOnClickListener(v -> choose(a, "Orientasi launcher", UiTheme.ORIENT_NAMES,
+                UiTheme.orientation(a), i -> {
+                    UiTheme.prefs(a).edit().putInt("orientation", i).apply();
+                    onChanged.run();
+                }));
+        box.addView(rOrient);
+
+        // ---- Background: ikut tema / custom + ikon transparan
+        TextView bgHead = new TextView(a);
+        bgHead.setText("Background");
+        bgHead.setTextColor(d.text);
+        UiTheme.styleText(a, bgHead, true, true);
+        bgHead.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        bgHead.setPadding(dp(a, 4), dp(a, 14), dp(a, 4), dp(a, 8));
+        box.addView(bgHead);
+        TextView rBgMode = row(a, "Mode background", UiTheme.BG_NAMES[UiTheme.bgMode(a)]);
+        rBgMode.setOnClickListener(v -> choose(a, "Mode background", UiTheme.BG_NAMES,
+                UiTheme.bgMode(a), i -> {
+                    UiTheme.prefs(a).edit().putInt("bgMode", i).apply();
+                    if (i == 1 && !UiTheme.hasCustomBg(a)) pickBg.run();
+                    else applyBg.run();
+                }));
+        box.addView(rBgMode);
+        TextView rBgPick = row(a, "Gambar background custom",
+                UiTheme.hasCustomBg(a) ? "Ganti gambar" : "Pilih gambar");
+        rBgPick.setOnClickListener(v -> pickBg.run());
+        box.addView(rBgPick);
+        if (UiTheme.hasCustomBg(a)) {
+            TextView rBgReset = row(a, "Hapus background custom", "Reset ke ikut tema");
+            rBgReset.setOnClickListener(v -> {
+                //noinspection ResultOfMethodCallIgnored
+                UiTheme.customBgFile(a).delete();
+                UiTheme.prefs(a).edit().putInt("bgMode", 0).apply();
+                applyBg.run();
+            });
+            box.addView(rBgReset);
+        }
+        // toggle background ikon transparan; slider muncul di bawahnya bila on
+        LinearLayout iconRow = new LinearLayout(a);
+        iconRow.setOrientation(LinearLayout.HORIZONTAL);
+        iconRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        iconRow.setPadding(dp(a, 18), dp(a, 8), dp(a, 18), dp(a, 8));
+        iconRow.setBackground(UiTheme.panel(a, false));
+        LinearLayout.LayoutParams irlp = new LinearLayout.LayoutParams(-1, -2);
+        irlp.bottomMargin = dp(a, 8);
+        iconRow.setLayoutParams(irlp);
+        TextView iconLabel = new TextView(a);
+        iconLabel.setText("Background ikon transparan");
+        iconLabel.setTextColor(d.text);
+        UiTheme.styleText(a, iconLabel, true, false);
+        iconLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        iconRow.addView(iconLabel, new LinearLayout.LayoutParams(0, -2, 1f));
+        Switch iconSwitch = new Switch(a);
+        iconSwitch.setChecked(UiTheme.bgIconOn(a));
+        iconRow.addView(iconSwitch);
+        box.addView(iconRow);
+        LinearLayout sliders = new LinearLayout(a);
+        sliders.setOrientation(LinearLayout.VERTICAL);
+        sliders.setVisibility(UiTheme.bgIconOn(a) ? android.view.View.VISIBLE
+                : android.view.View.GONE);
+        sliders.addView(sliderRow(a, "Tingkat transparansi", UiTheme.bgIconAlpha(a),
+                80, "%", v -> {
+                    UiTheme.prefs(a).edit().putInt("bgIconAlpha", v).apply();
+                    applyBg.run();
+                }));
+        sliders.addView(sliderRow(a, "Blur background ikon", UiTheme.bgIconBlur(a),
+                25, "", v -> {
+                    UiTheme.prefs(a).edit().putInt("bgIconBlur", v).apply();
+                    applyBg.run();
+                }));
+        box.addView(sliders);
+        iconSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            UiTheme.prefs(a).edit().putBoolean("bgIcon", checked).apply();
+            sliders.setVisibility(checked ? android.view.View.VISIBLE
+                    : android.view.View.GONE);
+            applyBg.run();
+        });
+
         TextView rList = row(a, "Tampilan daftar game", UiTheme.LIST_NAMES[UiTheme.listMode(a)]);
         rList.setOnClickListener(v -> choose(a, "Tampilan daftar game", UiTheme.LIST_NAMES,
                 UiTheme.listMode(a), i -> {
@@ -148,6 +231,49 @@ final class GlobalSettings {
                 .setView(sv)
                 .setPositiveButton("Tutup", null)
                 );
+    }
+
+    private interface Slide {
+        void on(int v);
+    }
+
+    private static android.view.View sliderRow(Activity a, String label, int value,
+            int max, String suffix, Slide slide) {
+        UiTheme.Def d = UiTheme.def(a);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a, 18), dp(a, 10), dp(a, 18), dp(a, 10));
+        box.setBackground(UiTheme.panel(a, false));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(a, 8);
+        box.setLayoutParams(lp);
+        TextView t = new TextView(a);
+        t.setText(label + "   ·   " + value + suffix);
+        t.setTextColor(d.text);
+        UiTheme.styleText(a, t, true, false);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        box.addView(t);
+        SeekBar bar = new SeekBar(a);
+        bar.setMax(max);
+        bar.setProgress(value);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                t.setText(label + "   ·   " + progress + suffix);
+                if (fromUser) slide.on(progress);
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar sb) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar sb) {
+                slide.on(sb.getProgress());
+            }
+        });
+        box.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        return box;
     }
 
     private interface Pick {
@@ -221,7 +347,20 @@ final class GlobalSettings {
         }
         box.addView(grid);
         if (allowDefault) {
-            TextView defRow = row(a, "Ikut tema (default)", "");
+            // pilihan cepat warna teks: hitam / putih / reset ikut tema
+            TextView blackRow = row(a, "Hitam", "");
+            blackRow.setOnClickListener(v -> {
+                UiTheme.prefs(a).edit().putInt(key, Color.BLACK).apply();
+                onChanged.run();
+            });
+            box.addView(blackRow);
+            TextView whiteRow = row(a, "Putih", "");
+            whiteRow.setOnClickListener(v -> {
+                UiTheme.prefs(a).edit().putInt(key, Color.WHITE).apply();
+                onChanged.run();
+            });
+            box.addView(whiteRow);
+            TextView defRow = row(a, "Reset (ikut tema)", "");
             defRow.setOnClickListener(v -> {
                 UiTheme.prefs(a).edit().remove(key).apply();
                 onChanged.run();

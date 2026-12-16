@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -29,8 +30,14 @@ import android.view.animation.DecelerateInterpolator;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.OvershootInterpolator;
 import android.widget.Button;
+import android.view.WindowManager;
+import android.widget.AbsListView;
+import android.widget.CheckedTextView;
 import android.widget.EditText;
+import android.widget.ListView;
 import android.widget.TextView;
+
+import java.io.File;
 
 /**
  * Bahasa visual launcher per tema. Bukan sekadar ganti warna: tiap tema
@@ -48,10 +55,11 @@ final class UiTheme {
 
     static final String[] THEME_NAMES = {
             "Arena", "Liquid Glass", "Flat Windows 10", "Neo Brutalism",
-            "Cyberpunk Glitch", "Persona 5", "Fun", "Manga Action", "Windows 95"};
+            "Cyberpunk Glitch", "Persona 5", "Fun", "Anime", "Windows 95"};
     static final String[] LIST_NAMES = {"Slide", "Daftar ke bawah", "Tabel (PPSSPP)"};
     static final String[] PLUS_NAMES = {"Slide paling awal", "Di samping setting"};
     static final String[] PAD_NAMES = {"Sederhana", "Modern flat", "Flat transparan", "Ala MOBA"};
+    static final String[] ORIENT_NAMES = {"Landscape", "Portrait", "Otomatis"};
     static final int[] SWATCHES = {
             Color.rgb(0, 200, 230), Color.rgb(255, 216, 102), Color.rgb(255, 90, 120),
             Color.rgb(120, 230, 140), Color.rgb(170, 130, 255), Color.rgb(255, 140, 60),
@@ -77,6 +85,11 @@ final class UiTheme {
         return clamp(prefs(c).getInt("padStyle", 0), 0, 3);
     }
 
+    /** Orientasi launcher saja: 0 landscape (default), 1 portrait, 2 otomatis. */
+    static int orientation(Context c) {
+        return clamp(prefs(c).getInt("orientation", 0), 0, 2);
+    }
+
     static String nickname(Context c) {
         return prefs(c).getString("nickname", "");
     }
@@ -89,6 +102,38 @@ final class UiTheme {
     /** Running teks on/off (default on); Win10/95 tetap tidak tampil. */
     static boolean runningOn(Context c) {
         return prefs(c).getBoolean("running", true);
+    }
+
+    // ------------------------------------------------------------ background
+
+    static final String[] BG_NAMES = {"Ikut tema", "Custom"};
+
+    /** Mode background launcher: 0 ikut tema (default), 1 gambar custom user. */
+    static int bgMode(Context c) {
+        return clamp(prefs(c).getInt("bgMode", 0), 0, 1);
+    }
+
+    static File customBgFile(Context c) {
+        return new File(c.getFilesDir(), "custom-bg.png");
+    }
+
+    static boolean hasCustomBg(Context c) {
+        return customBgFile(c).isFile();
+    }
+
+    /** Background ikon/cover transparan on/off (default on, 25%). */
+    static boolean bgIconOn(Context c) {
+        return prefs(c).getBoolean("bgIcon", true);
+    }
+
+    /** Tingkat transparansi background ikon: persen opacity 0-80. */
+    static int bgIconAlpha(Context c) {
+        return clamp(prefs(c).getInt("bgIconAlpha", 25), 0, 80);
+    }
+
+    /** Tingkat blur background ikon: 0-25. */
+    static int bgIconBlur(Context c) {
+        return clamp(prefs(c).getInt("bgIconBlur", 0), 0, 25);
     }
 
     /** Warna teks launcher pilihan user; 0 = ikut tema. */
@@ -124,9 +169,13 @@ final class UiTheme {
         Def d = defRaw(c);
         int tc = textColorPref(c);
         if (tc != 0) {
-            d.text = tc;
-            // subteks turunan warna pilihan, tetap cukup kontras di panel tema
-            d.sub = mix(tc, d.panel, 0.32f);
+            // warna custom berlaku di semua teks, tapi dijaga kontras AA
+            // di atas panel tema: putih di panel putih jadi hitam aman,
+            // bukan hilang. Pilihan cepat Hitam/Putih/Reset ada di setting.
+            int eff = effectivePanel(d);
+            d.text = readable(tc, eff);
+            int sub = mix(d.text, eff, 0.30f);
+            d.sub = contrast(sub, eff) >= 4.5 ? sub : d.text;
         }
         return d;
     }
@@ -161,9 +210,10 @@ final class UiTheme {
                         Color.rgb(255, 170, 215), Color.rgb(72, 40, 92),
                         Color.rgb(122, 78, 142), Color.rgb(255, 110, 180),
                         false, true, true);
-            case MANGA:
-                return new Def(Color.rgb(250, 249, 246), Color.WHITE, Color.BLACK,
-                        Color.BLACK, Color.rgb(82, 82, 82), Color.rgb(228, 36, 36),
+            case MANGA: // Anime ala UI Genshin: abu terang, biru lembut
+                return new Def(Color.rgb(238, 240, 243), Color.WHITE,
+                        Color.rgb(214, 222, 233), Color.rgb(38, 48, 66),
+                        Color.rgb(110, 122, 140), Color.rgb(77, 163, 232),
                         false, true, true);
             case WIN95:
                 return new Def(Color.rgb(0, 128, 128), Color.rgb(192, 192, 192),
@@ -175,6 +225,59 @@ final class UiTheme {
                         Color.rgb(88, 100, 122), Color.rgb(0, 205, 235),
                         false, true, true);
         }
+    }
+
+
+    /** Panel efektif (komposit di atas bg) untuk hitung kontras. */
+    static int effectivePanel(Def d) {
+        int a = Color.alpha(d.panel);
+        if (a >= 250) return d.panel;
+        return mix(d.bg, d.panel, a / 255f);
+    }
+
+    private static double relLum(int color) {
+        double[] ch = {Color.red(color) / 255.0, Color.green(color) / 255.0,
+                Color.blue(color) / 255.0};
+        for (int i = 0; i < 3; i++) {
+            ch[i] = ch[i] <= 0.03928 ? ch[i] / 12.92
+                    : Math.pow((ch[i] + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+    }
+
+    static double contrast(int a, int b) {
+        double la = relLum(a), lb = relLum(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    /** Warna pilihan user bila kontras AA di atas bg, selain itu hitam/putih aman. */
+    static int readable(int preferred, int bg) {
+        if (contrast(preferred, bg) >= 4.5) return preferred;
+        return contrast(Color.BLACK, bg) >= contrast(Color.WHITE, bg)
+                ? Color.BLACK : Color.WHITE;
+    }
+
+    /** Latar dialog: selalu solid, turunan panel tema (tidak transparan). */
+    static int dialogBg(Context c) {
+        Def d = defRaw(c);
+        int eff = effectivePanel(d);
+        // Glass/Cyber panelnya translusen gelap: jadikan solid gelap pekat
+        if (Color.alpha(d.panel) < 250) return mix(eff, Color.BLACK, 0.25f);
+        return eff;
+    }
+
+    /** Teks dialog: warna custom user, dijaga kontras AA di atas dialogBg. */
+    static int dialogText(Context c) {
+        int tc = textColorPref(c);
+        int bg = dialogBg(c);
+        return readable(tc != 0 ? tc : defRaw(c).text, bg);
+    }
+
+    static int dialogSub(Context c) {
+        int bg = dialogBg(c);
+        int t = dialogText(c);
+        int sub = mix(t, bg, 0.30f);
+        return contrast(sub, bg) >= 4.5 ? sub : t;
     }
 
     /** Warna aksen aktif: pilihan user, kecuali Windows 95 selalu klasik. */
@@ -260,9 +363,9 @@ final class UiTheme {
                         bold ? Typeface.BOLD_ITALIC : Typeface.ITALIC);
             case FUN: // santai membulat
                 return Typeface.create("casual", style);
-            case MANGA: // poster komik: condensed miring
-                return Typeface.create("sans-serif-condensed",
-                        bold ? Typeface.BOLD_ITALIC : Typeface.ITALIC);
+            case MANGA: // Anime: serif display elegan ala Genshin untuk heading
+                return bold ? Typeface.create(Typeface.SERIF, Typeface.BOLD)
+                        : Typeface.create("sans-serif", style);
             case WIN95: // rapat kecil klasik
                 return Typeface.create("sans-serif", style);
             default:
@@ -274,10 +377,10 @@ final class UiTheme {
     static void styleText(Context c, TextView t, boolean bold, boolean shout) {
         t.setTypeface(typeface(c, bold));
         int th = theme(c);
-        if (shout && (th == BRUTAL || th == CYBER || th == PERSONA || th == MANGA)) {
+        if (shout && (th == BRUTAL || th == CYBER || th == PERSONA)) {
             t.setAllCaps(true);
         }
-        if (th == PERSONA || th == MANGA) {
+        if (th == PERSONA) {
             t.setLetterSpacing(0.02f);
             t.getPaint().setTextSkewX(-0.16f);
         }
@@ -295,6 +398,8 @@ final class UiTheme {
      * Material/Fluent/Apple: motion menjelaskan asal elemen, bukan hiasan).
      */
     static void enter(Context c, View v, int index) {
+        boolean port = c.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_PORTRAIT;
         if (v == null) return;
         v.animate().cancel();
         if (!motion(c) || theme(c) == WIN95) {
@@ -311,7 +416,7 @@ final class UiTheme {
         android.view.ViewPropertyAnimator a = v.animate().setStartDelay(delay);
         switch (theme(c)) {
             case ARENA: // meluncur miring dari kanan
-                v.setAlpha(0f); v.setTranslationX(56 * d); v.setTranslationY(-14 * d);
+                v.setAlpha(0f); v.setTranslationX(port ? 0 : 56 * d); v.setTranslationY(port ? 72 * d : -14 * d);
                 a.alpha(1f).translationX(0f).translationY(0f).setDuration(340)
                         .setInterpolator(new DecelerateInterpolator(1.6f));
                 break;
@@ -326,13 +431,13 @@ final class UiTheme {
                         .setInterpolator(new DecelerateInterpolator());
                 break;
             case BRUTAL: // geser keras, berhenti mendadak
-                v.setAlpha(0f); v.setTranslationX(-72 * d);
-                a.alpha(1f).translationX(0f).setDuration(170)
+                v.setAlpha(0f); v.setTranslationX(port ? 0 : -72 * d); v.setTranslationY(port ? 72 * d : 0);
+                a.alpha(1f).translationX(0f).translationY(0f).setDuration(170)
                         .setInterpolator(new LinearInterpolator());
                 break;
             case CYBER: // muncul dengan jitter glitch singkat
-                v.setAlpha(0f); v.setTranslationX(-18 * d);
-                a.alpha(1f).translationX(0f).setDuration(260)
+                v.setAlpha(0f); v.setTranslationX(port ? 0 : -18 * d); v.setTranslationY(port ? 56 * d : 0);
+                a.alpha(1f).translationX(0f).translationY(0f).setDuration(260)
                         .setInterpolator(new LinearInterpolator())
                         .withEndAction(() -> {
                             if (!motion(c)) return;
@@ -342,7 +447,7 @@ final class UiTheme {
                         });
                 break;
             case PERSONA: // sapuan diagonal tajam
-                v.setAlpha(0f); v.setTranslationX(90 * d); v.setTranslationY(26 * d);
+                v.setAlpha(0f); v.setTranslationX(port ? 0 : 90 * d); v.setTranslationY(port ? 110 * d : 26 * d);
                 v.setRotation(2.5f);
                 a.alpha(1f).translationX(0f).translationY(0f).rotation(0f).setDuration(300)
                         .setInterpolator(new DecelerateInterpolator(2f));
@@ -353,11 +458,11 @@ final class UiTheme {
                 a.alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(520)
                         .setInterpolator(new BounceInterpolator());
                 break;
-            case MANGA: // panel komik pop bergantian
-                v.setAlpha(0f); v.setScaleX(0.82f); v.setScaleY(0.82f);
-                v.setRotation(index % 2 == 0 ? -2f : 2f);
-                a.alpha(1f).scaleX(1f).scaleY(1f).rotation(0f).setDuration(320)
-                        .setInterpolator(new OvershootInterpolator(1.7f));
+            case MANGA: // Anime: fade naik lembut ala UI Genshin
+                v.setAlpha(0f); v.setTranslationY(26 * d);
+                v.setScaleX(0.985f); v.setScaleY(0.985f);
+                a.alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(360)
+                        .setInterpolator(new DecelerateInterpolator(1.4f));
                 break;
             default:
                 v.setAlpha(0f);
@@ -370,7 +475,8 @@ final class UiTheme {
 
     // ------------------------------------------------------------ drawable tema
 
-    static final int KIND_PANEL = 0, KIND_PRIMARY = 1, KIND_FOOTER = 2, KIND_BRAND = 3;
+    static final int KIND_PANEL = 0, KIND_PRIMARY = 1, KIND_FOOTER = 2, KIND_BRAND = 3,
+            KIND_DIALOG = 4;
 
     /** Panel sesuai bahasa visual tema aktif. */
     static Drawable panel(Context c, boolean accentFill) {
@@ -391,12 +497,162 @@ final class UiTheme {
     }
 
     static Drawable background(Context c) {
+        if (bgMode(c) == 1 && hasCustomBg(c)) {
+            Bitmap bm = null;
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inSampleSize = 2;
+                bm = BitmapFactory.decodeFile(customBgFile(c).getAbsolutePath(), o);
+            } catch (RuntimeException ignored) {
+            }
+            if (bm != null) return new CustomBgDrawable(c, bm);
+        }
         return new BgDrawable(c);
+    }
+
+    /** Background custom user: gambar penuh + scrim tema agar teks terbaca. */
+    private static final class CustomBgDrawable extends Drawable {
+        private final Context ctx;
+        private final Bitmap bm;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG
+                | Paint.FILTER_BITMAP_FLAG);
+
+        CustomBgDrawable(Context ctx, Bitmap bm) {
+            this.ctx = ctx;
+            this.bm = bm;
+        }
+
+        @Override
+        public void draw(Canvas cv) {
+            Rect b = getBounds();
+            float s = Math.max(b.width() / (float) bm.getWidth(),
+                    b.height() / (float) bm.getHeight());
+            float w = bm.getWidth() * s, h = bm.getHeight() * s;
+            cv.drawBitmap(bm, null, new RectF(b.exactCenterX() - w / 2,
+                    b.exactCenterY() - h / 2, b.exactCenterX() + w / 2,
+                    b.exactCenterY() + h / 2), paint);
+            // scrim ikut tema: gelap untuk tema gelap, terang untuk tema terang
+            Def d = def(ctx);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(d.dark ? Color.argb(118, 8, 10, 22)
+                    : Color.argb(104, 244, 246, 250));
+            cv.drawRect(b, paint);
+        }
+
+        @Override public void setAlpha(int a) { paint.setAlpha(a); }
+        @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+        @Override public int getOpacity() { return PixelFormat.OPAQUE; }
     }
 
     /** Bingkai di belakang ikon cover game. */
     static Drawable coverFrame(Context c) {
         return new ThemedDrawable(c, KIND_PANEL);
+    }
+
+    /** Latar hero banner tema Anime (SVG gradasi biru malam). */
+    static Drawable hero(final Context c, final boolean portrait) {
+        return new Drawable() {
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(Canvas cv) {
+                Rect b = getBounds();
+                float r = dp(c, 22);
+                Path clip = new Path();
+                clip.addRoundRect(new RectF(b), r, r, Path.Direction.CW);
+                cv.save();
+                cv.clipPath(clip);
+                SvgBg svg = SvgBg.load(c, portrait
+                        ? "anime-hero-portrait.svg" : "anime-hero-landscape.svg");
+                if (svg != null) {
+                    svg.draw(cv, b);
+                } else {
+                    paint.setShader(new LinearGradient(b.left, b.top, b.right, b.bottom,
+                            Color.rgb(11, 30, 91), Color.rgb(99, 184, 238),
+                            Shader.TileMode.CLAMP));
+                    cv.drawRect(b, paint);
+                    paint.setShader(null);
+                }
+                drawHeroOrnaments(c, cv, b, paint);
+                cv.restore();
+            }
+            @Override public void setAlpha(int a) { paint.setAlpha(a); }
+            @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    /** Ornamen ala Genshin di card/box hero: bingkai emas-biru, sudut
+     *  berukir, bintang empat, emblem lingkaran, daun/gelombang. */
+    private static void drawHeroOrnaments(Context c, Canvas cv, Rect b, Paint paint) {
+        int gold = Color.rgb(216, 184, 110);
+        int pale = Color.argb(225, 240, 226, 188);
+        float in = dp(c, 10);
+        RectF frame = new RectF(b.left + in, b.top + in, b.right - in, b.bottom - in);
+        float r = dp(c, 16);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1, dp(c, 1.6f)));
+        paint.setColor(withAlpha(gold, 210));
+        cv.drawRoundRect(frame, r, r, paint);
+        paint.setStrokeWidth(Math.max(1, dp(c, 1f)));
+        paint.setColor(Color.argb(120, 180, 220, 255));
+        RectF inner = new RectF(frame.left + dp(c, 5), frame.top + dp(c, 5),
+                frame.right - dp(c, 5), frame.bottom - dp(c, 5));
+        cv.drawRoundRect(inner, r, r, paint);
+        // sudut berukir: lengkung + berlian kecil di empat pojok
+        float[][] corners = {{frame.left, frame.top}, {frame.right, frame.top},
+                {frame.left, frame.bottom}, {frame.right, frame.bottom}};
+        paint.setStyle(Paint.Style.FILL);
+        for (float[] cn : corners) {
+            float sx = cn[0] == frame.left ? 1 : -1;
+            float sy = cn[1] == frame.top ? 1 : -1;
+            paint.setColor(withAlpha(gold, 235));
+            Path dia = new Path();
+            float cx = cn[0] + sx * dp(c, 2), cy = cn[1] + sy * dp(c, 2);
+            dia.moveTo(cx, cy - dp(c, 9));
+            dia.lineTo(cx + dp(c, 6), cy);
+            dia.lineTo(cx, cy + dp(c, 9));
+            dia.lineTo(cx - dp(c, 6), cy);
+            dia.close();
+            cv.drawPath(dia, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1, dp(c, 1.8f)));
+            paint.setColor(withAlpha(pale, 220));
+            Path arc = new Path();
+            arc.moveTo(cn[0] + sx * dp(c, 34), cn[1]);
+            arc.quadTo(cn[0] + sx * dp(c, 8), cn[1] + sy * dp(c, 8),
+                    cn[0], cn[1] + sy * dp(c, 34));
+            cv.drawPath(arc, paint);
+            paint.setStyle(Paint.Style.FILL);
+        }
+        // bintang empat di sepanjang bingkai atas/bawah
+        paint.setColor(Color.argb(235, 255, 244, 205));
+        for (float fx : new float[]{0.18f, 0.5f, 0.82f}) {
+            cv.drawPath(star(b.left + b.width() * fx, frame.top, dp(c, 8), 4), paint);
+            cv.drawPath(star(b.left + b.width() * fx, frame.bottom, dp(c, 7), 4), paint);
+        }
+        // emblem lingkaran kiri bawah: cincin emas + bintang empat + titik
+        float ex = frame.left + dp(c, 34), ey = frame.bottom - dp(c, 34);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1, dp(c, 2f)));
+        paint.setColor(withAlpha(gold, 230));
+        cv.drawCircle(ex, ey, dp(c, 17), paint);
+        paint.setStrokeWidth(Math.max(1, dp(c, 1f)));
+        cv.drawCircle(ex, ey, dp(c, 12.5f), paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.argb(240, 255, 244, 205));
+        cv.drawPath(star(ex, ey, dp(c, 9), 4), paint);
+        // daun/gelombang samar kanan bawah
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(1, dp(c, 2.2f)));
+        paint.setColor(Color.argb(110, 190, 230, 255));
+        for (int i = 0; i < 3; i++) {
+            Path wave = new Path();
+            float wy = frame.bottom - dp(c, 14 + i * 11);
+            wave.moveTo(frame.right - dp(c, 150), wy);
+            wave.cubicTo(frame.right - dp(c, 100), wy - dp(c, 16),
+                    frame.right - dp(c, 60), wy + dp(c, 12),
+                    frame.right - dp(c, 16), wy - dp(c, 6));
+            cv.drawPath(wave, paint);
+        }
     }
 
     private static Path parallelogram(Rect b, float slant, float r) {
@@ -491,6 +747,23 @@ final class UiTheme {
             if (b.width() <= 0 || b.height() <= 0) return;
             boolean primary = kind == KIND_PRIMARY;
             paint.setShader(null);
+            if (kind == KIND_DIALOG) {
+                // Panel dialog TIDAK transparan: alas solid penuh dulu,
+                // dekorasi tema digambar di atasnya. Latar belakang
+                // diredupkan window (dim), bukan menembus panel.
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(dialogBg(ctx));
+                float r = dp(theme(ctx) == WIN95 || theme(ctx) == WIN10 ? 2 : 18);
+                canvas.drawRoundRect(new RectF(b), r, r, paint);
+                // bingkai tema tipis di tepi
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1, dp(theme(ctx) == BRUTAL ? 3 : 1.4f)));
+                paint.setColor(theme(ctx) == BRUTAL
+                        ? Color.BLACK : withAlpha(accent(ctx), 200));
+                canvas.drawRoundRect(new RectF(b.left + dp(1), b.top + dp(1),
+                        b.right - dp(1), b.bottom - dp(1)), r, r, paint);
+                return;
+            }
             switch (th) {
                 case GLASS: drawGlass(canvas, b, d, acc, primary); break;
                 case WIN10: drawWin10(canvas, b, d, acc, primary); break;
@@ -773,66 +1046,24 @@ final class UiTheme {
         }
 
         private void drawManga(Canvas cv, Rect b, Def d, int acc, boolean primary) {
-            // Pop-art komik rapi: bingkai hitam tegas lurus, blok warna
-            // berani, halftone, stiker bintang/hati/petir. Bukan coretan.
+            // Tema ANIME ala UI Genshin: kartu putih membulat bersih,
+            // bayangan lembut, pill biru untuk tombol utama.
+            float r = Math.min(dp(22), b.height() / 2.6f);
+            RectF rf = new RectF(b);
+            Path path = roundPath(rf, r);
+            shadow(cv, path, 0, 4, 34);
             if (primary) {
-                Path p = burst(b, 16, 0.86f);
-                cv.save();
-                cv.translate(dp(3), dp(4));
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.BLACK);
-                cv.drawPath(p, paint);
-                cv.restore();
-                fill(cv, p, lighten(acc, 1.08f), acc);
-                stroke(cv, p, Color.BLACK, 2.8f);
-                // bintang stiker putih kecil di kiri burst
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(Color.WHITE);
-                cv.drawPath(star(b.left + b.width() * 0.14f, b.exactCenterY(), dp(9), 5), paint);
-                stroke(cv, star(b.left + b.width() * 0.14f, b.exactCenterY(), dp(9), 5),
-                        Color.BLACK, 1.4f);
-                return;
+                fill(cv, path, lighten(acc, 1.12f), acc);
+            } else {
+                fill(cv, path, Color.WHITE, Color.rgb(248, 250, 253));
+                stroke(cv, path, Color.rgb(214, 222, 233), 1.4f);
             }
-            float r = dp(6);
-            RectF rf = new RectF(b.left, b.top, b.right - dp(5), b.bottom - dp(5));
+        }
+
+        private Path roundPath(RectF rf, float r) {
             Path p = new Path();
             p.addRoundRect(rf, r, r, Path.Direction.CW);
-            // bayangan blok aksen offset, rapi
-            cv.save();
-            cv.translate(dp(5), dp(5));
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(acc);
-            cv.drawPath(p, paint);
-            cv.restore();
-            fill(cv, p, Color.WHITE, Color.rgb(255, 250, 244));
-            cv.save();
-            cv.clipPath(p);
-            // halftone dots dua warna di pojok kanan bawah + kiri atas
-            float step = dp(10);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(withAlpha(Color.rgb(255, 45, 150), 92));
-            for (float y = rf.bottom - dp(52); y < rf.bottom; y += step) {
-                for (float x = rf.right - dp(120); x < rf.right; x += step) {
-                    cv.drawCircle(x, y, dp(2.1f), paint);
-                }
-            }
-            paint.setColor(withAlpha(Color.rgb(0, 190, 220), 84));
-            for (float y = rf.top; y < rf.top + dp(42); y += step) {
-                for (float x = rf.left; x < rf.left + dp(92); x += step) {
-                    cv.drawCircle(x, y, dp(2.1f), paint);
-                }
-            }
-            // pita warna blok di tepi bawah panel
-            paint.setColor(acc);
-            cv.drawRect(rf.left, rf.bottom - dp(7), rf.right, rf.bottom, paint);
-            cv.restore();
-            stroke(cv, p, Color.BLACK, 3f);
-            // stiker bintang kuning beroutline hitam, pojok kanan atas
-            float sx = rf.right - dp(18), sy = rf.top + dp(16);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.rgb(255, 214, 64));
-            cv.drawPath(star(sx, sy, dp(13), 5), paint);
-            stroke(cv, star(sx, sy, dp(13), 5), Color.BLACK, 1.8f);
+            return p;
         }
 
         private float jitter(int i, int seed) {
@@ -906,6 +1137,10 @@ final class UiTheme {
             return UiTheme.dp(ctx, v);
         }
 
+        private boolean port(Rect b) {
+            return b.height() > b.width();
+        }
+
         @Override
         public void draw(Canvas cv) {
             int th = theme(ctx);
@@ -941,15 +1176,16 @@ final class UiTheme {
             gradient(cv, b, Color.rgb(238, 242, 250), Color.rgb(198, 208, 228));
             // berkas cahaya diagonal lembut
             for (int i = 0; i < 7; i++) {
-                float x = b.width() * (i / 6f) - b.height() * 0.35f;
+                float slant = b.height() * (port(b) ? 0.30f : 0.62f);
+                float x = b.width() * (i / 6f) - slant * 0.56f;
                 float w = dp(46 + (i % 3) * 38);
                 Path p = new Path();
                 p.moveTo(x, b.bottom);
                 p.lineTo(x + w, b.bottom);
-                p.lineTo(x + w + b.height() * 0.62f, b.top);
-                p.lineTo(x + b.height() * 0.62f, b.top);
+                p.lineTo(x + w + slant, b.top);
+                p.lineTo(x + slant, b.top);
                 p.close();
-                paint.setShader(new LinearGradient(x, 0, x + w + b.height() * 0.62f, 0,
+                paint.setShader(new LinearGradient(x, 0, x + w + slant, 0,
                         Color.argb(0, 255, 255, 255), Color.argb(0, 255, 255, 255),
                         Shader.TileMode.CLAMP));
                 // pita terang dengan tepi memudar: gambar 3 lapis alpha
@@ -964,7 +1200,7 @@ final class UiTheme {
                 cv.restore();
             }
             // lantai perspektif: titik-titik halus makin rapat ke horizon
-            float horizon = b.height() * 0.66f;
+            float horizon = b.height() * (port(b) ? 0.80f : 0.66f);
             paint.setColor(Color.argb(52, 255, 255, 255));
             for (int row = 0; row < 9; row++) {
                 float t = row / 8f;
@@ -987,11 +1223,20 @@ final class UiTheme {
         private void bgGlass(Canvas cv, Rect b, Def d, int acc) {
             gradient(cv, b, Color.rgb(22, 24, 48), Color.rgb(8, 10, 22));
             // blob warna lembut di belakang kaca
-            blob(cv, b.width() * 0.18f, b.height() * 0.22f, b.width() * 0.34f, acc, 120);
-            blob(cv, b.width() * 0.85f, b.height() * 0.78f, b.width() * 0.38f,
-                    Color.rgb(140, 90, 255), 110);
-            blob(cv, b.width() * 0.68f, b.height() * 0.12f, b.width() * 0.24f,
-                    Color.rgb(60, 200, 255), 90);
+            float br = Math.min(b.width(), b.height());
+            if (port(b)) {
+                blob(cv, b.width() * 0.22f, b.height() * 0.14f, br * 0.55f, acc, 120);
+                blob(cv, b.width() * 0.85f, b.height() * 0.52f, br * 0.6f,
+                        Color.rgb(140, 90, 255), 110);
+                blob(cv, b.width() * 0.3f, b.height() * 0.9f, br * 0.5f,
+                        Color.rgb(60, 200, 255), 90);
+            } else {
+                blob(cv, b.width() * 0.18f, b.height() * 0.22f, b.width() * 0.34f, acc, 120);
+                blob(cv, b.width() * 0.85f, b.height() * 0.78f, b.width() * 0.38f,
+                        Color.rgb(140, 90, 255), 110);
+                blob(cv, b.width() * 0.68f, b.height() * 0.12f, b.width() * 0.24f,
+                        Color.rgb(60, 200, 255), 90);
+            }
             // sheen diagonal
             Path p = new Path();
             p.moveTo(b.width() * 0.1f, b.bottom);
@@ -1013,6 +1258,19 @@ final class UiTheme {
 
         private void bgWin10(Canvas cv, Rect b, Def d, int acc) {
             gradient(cv, b, Color.rgb(36, 36, 38), Color.rgb(24, 24, 26));
+            if (port(b)) {
+                int[] tileCols = {acc, Color.rgb(0, 120, 215), Color.rgb(16, 124, 16)};
+                for (int i = 0; i < 3; i++) {
+                    float ty = b.height() * (0.08f + i * 0.31f);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(withAlpha(tileCols[i], 46));
+                    cv.drawRect(b.width() * 0.06f, ty, b.width() * 0.94f,
+                            ty + b.height() * 0.26f, paint);
+                    paint.setColor(withAlpha(tileCols[i], 150));
+                    cv.drawRect(b.width() * 0.06f, ty + b.height() * 0.26f - dp(3),
+                            b.width() * 0.94f, ty + b.height() * 0.26f, paint);
+                }
+            }
             blob(cv, b.width() * 0.9f, b.height() * 0.05f, b.width() * 0.4f, acc, 56);
             // noise acrylic halus
             paint.setColor(Color.argb(18, 255, 255, 255));
@@ -1040,7 +1298,7 @@ final class UiTheme {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(acc);
             cv.save();
-            cv.translate(b.width() * 0.88f, b.height() * 0.16f);
+            cv.translate(b.width() * (port(b) ? 0.78f : 0.88f), b.height() * (port(b) ? 0.10f : 0.16f));
             cv.rotate(14);
             cv.drawRect(-dp(70), -dp(26), dp(70), dp(26), paint);
             paint.setStyle(Paint.Style.STROKE);
@@ -1071,7 +1329,7 @@ final class UiTheme {
         private void bgCyber(Canvas cv, Rect b, Def d, int acc) {
             gradient(cv, b, Color.rgb(10, 8, 30), Color.rgb(4, 4, 14));
             // grid perspektif lantai
-            float horizon = b.height() * 0.62f;
+            float horizon = b.height() * (port(b) ? 0.74f : 0.62f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(1.2f);
             paint.setColor(withAlpha(acc, 66));
@@ -1108,10 +1366,12 @@ final class UiTheme {
             gradient(cv, b, Color.rgb(24, 20, 24), Color.rgb(10, 10, 12));
             // sabetan diagonal merah besar
             Path slash = new Path();
-            slash.moveTo(b.width() * 0.52f, b.top);
-            slash.lineTo(b.width() * 0.94f, b.top);
-            slash.lineTo(b.width() * 0.5f, b.bottom);
-            slash.lineTo(b.width() * 0.12f, b.bottom);
+            float sx1 = port(b) ? 0.58f : 0.52f, sx2 = port(b) ? 1.02f : 0.94f;
+            float sx3 = port(b) ? 0.42f : 0.5f, sx4 = port(b) ? 0.02f : 0.12f;
+            slash.moveTo(b.width() * sx1, b.top);
+            slash.lineTo(b.width() * sx2, b.top);
+            slash.lineTo(b.width() * sx3, b.bottom);
+            slash.lineTo(b.width() * sx4, b.bottom);
             slash.close();
             paint.setColor(withAlpha(acc, 235));
             cv.drawPath(slash, paint);
@@ -1155,7 +1415,7 @@ final class UiTheme {
                 cv.drawCircle(x - r * 0.32f, y - r * 0.32f, r * 0.24f, paint);
             }
             // confetti + bintang
-            for (int i = 0; i < 26; i++) {
+            for (int i = 0; i < (port(b) ? 44 : 26); i++) {
                 float x = (i * 211 % 100) / 100f * b.width();
                 float y = (i * 157 % 100) / 100f * b.height();
                 paint.setColor(withAlpha(cols[i % cols.length], 170));
@@ -1173,59 +1433,24 @@ final class UiTheme {
         }
 
         private void bgManga(Canvas cv, Rect b, Def d, int acc) {
-            // Kolase panel komik pop-art: bingkai tegas, halftone,
-            // blok warna, stiker. Rapi seperti poster, bukan coretan.
-            gradient(cv, b, Color.rgb(255, 246, 238), Color.rgb(255, 232, 240));
-            // panel komik latar berbingkai hitam
-            float[][] panels = {
-                    {0.03f, 0.06f, 0.34f, 0.52f}, {0.38f, 0.04f, 0.66f, 0.40f},
-                    {0.70f, 0.08f, 0.97f, 0.56f}, {0.06f, 0.58f, 0.30f, 0.94f},
-                    {0.72f, 0.62f, 0.97f, 0.95f}};
-            int[] fills = {Color.rgb(255, 214, 235), Color.rgb(205, 240, 255),
-                    Color.rgb(255, 240, 190), Color.rgb(220, 255, 225),
-                    Color.rgb(255, 220, 205)};
-            for (int i = 0; i < panels.length; i++) {
-                RectF r = new RectF(b.width() * panels[i][0], b.height() * panels[i][1],
-                        b.width() * panels[i][2], b.height() * panels[i][3]);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(withAlpha(fills[i], 150));
-                cv.drawRect(r, paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(3));
-                paint.setColor(withAlpha(Color.BLACK, 150));
-                cv.drawRect(r, paint);
+            // Tema ANIME: latar SVG khusus (assets/anime-bg-*.svg),
+            // varian portrait/landscape mengikuti orientasi layar.
+            SvgBg svg = SvgBg.load(ctx, port(b)
+                    ? "anime-bg-portrait.svg" : "anime-bg-landscape.svg");
+            if (svg != null) {
+                svg.draw(cv, b);
+                return;
             }
-            // halftone dots pink/cyan
-            float step = dp(16);
-            paint.setStyle(Paint.Style.FILL);
-            for (float y = step / 2; y < b.height(); y += step) {
-                for (float x = step / 2; x < b.width(); x += step) {
-                    boolean pink = ((int) (x / step) + (int) (y / step)) % 2 == 0;
-                    paint.setColor(withAlpha(pink ? Color.rgb(255, 45, 150)
-                            : Color.rgb(0, 190, 220), 44));
-                    cv.drawCircle(x, y, dp(2.4f), paint);
-                }
+            // Fallback bila asset gagal dibaca: abu terang + ornamen samar.
+            gradient(cv, b, Color.rgb(243, 244, 247), Color.rgb(232, 235, 240));
+            paint.setStyle(Paint.Style.STROKE);
+            for (int i = 0; i < 10; i++) {
+                float x = (i * 197 % 100) / 100f * b.width();
+                float y = (i * 149 % 100) / 100f * b.height();
+                paint.setStrokeWidth(dp(14 + (i % 3) * 10));
+                paint.setColor(Color.argb(52, 190, 198, 212));
+                cv.drawCircle(x, y, dp(70 + (i % 4) * 46), paint);
             }
-            // sinar matahari pop di kanan atas
-            paint.setColor(withAlpha(Color.rgb(255, 120, 180), 70));
-            float cx = b.width() * 0.84f, cy = b.height() * 0.26f;
-            for (int i = 0; i < 12; i++) {
-                double a1 = i * Math.PI / 6, a2 = a1 + Math.PI / 14;
-                Path ray = new Path();
-                ray.moveTo(cx, cy);
-                ray.lineTo(cx + (float) Math.cos(a1) * dp(150), cy + (float) Math.sin(a1) * dp(150));
-                ray.lineTo(cx + (float) Math.cos(a2) * dp(150), cy + (float) Math.sin(a2) * dp(150));
-                ray.close();
-                cv.drawPath(ray, paint);
-            }
-            // stiker: bintang, hati, petir beroutline hitam
-            stickerStar(cv, b.width() * 0.12f, b.height() * 0.18f, dp(22),
-                    Color.rgb(255, 214, 64));
-            stickerStar(cv, b.width() * 0.92f, b.height() * 0.82f, dp(17),
-                    Color.rgb(90, 220, 255));
-            heart(cv, b.width() * 0.08f, b.height() * 0.78f, dp(20), Color.rgb(255, 45, 120));
-            bolt(cv, b.width() * 0.62f, b.height() * 0.12f, dp(30), Color.rgb(255, 214, 64));
-            bolt(cv, b.width() * 0.3f, b.height() * 0.88f, dp(22), acc);
         }
 
         private void stickerStar(Canvas cv, float cx, float cy, float r, int color) {
@@ -1277,6 +1502,24 @@ final class UiTheme {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(Color.rgb(0, 128, 128));
             cv.drawRect(b, paint);
+            if (port(b)) {
+                for (int i = 0; i < 3; i++) {
+                    float wx = b.width() * (0.08f + i * 0.05f);
+                    float wy = b.height() * (0.06f + i * 0.32f);
+                    float ww = b.width() * 0.84f, wh = b.height() * 0.27f;
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.rgb(192, 192, 192));
+                    cv.drawRect(wx, wy, wx + ww, wy + wh, paint);
+                    paint.setColor(Color.rgb(0, 0, 128));
+                    cv.drawRect(wx + dp(3), wy + dp(3), wx + ww - dp(3), wy + dp(24), paint);
+                    paint.setColor(Color.WHITE);
+                    cv.drawRect(wx, wy, wx + ww, wy + dp(2), paint);
+                    cv.drawRect(wx, wy, wx + dp(2), wy + wh, paint);
+                    paint.setColor(Color.BLACK);
+                    cv.drawRect(wx, wy + wh - dp(2), wx + ww, wy + wh, paint);
+                    cv.drawRect(wx + ww - dp(2), wy, wx + ww, wy + wh, paint);
+                }
+            }
             // dither halus khas desktop lama
             paint.setColor(Color.argb(26, 0, 0, 0));
             float step = dp(6);
@@ -1300,6 +1543,236 @@ final class UiTheme {
         @Override
         public int getOpacity() {
             return PixelFormat.OPAQUE;
+        }
+    }
+
+
+    // ------------------------------------------------------------ font gambar
+
+    /**
+     * Judul/heading digambar Canvas (bukan TextView polos): outline,
+     * bayangan offset, gradasi, skew, dan ornamen khas tema, supaya
+     * vibes font-nya terasa seperti gambar. Anime memakai serif display
+     * elegan ala Genshin (typeface sistem, bukan font berhak cipta).
+     */
+    static final class DisplayText extends View {
+        private String text;
+        private final float sp;
+        private int color;
+        private final boolean bold, shout;
+        private boolean center = true;
+        private boolean ornament;
+        private int maxLines = 2;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private java.util.List<String> lines = new java.util.ArrayList<>();
+
+        DisplayText(Context c, String text, float sp, int color, boolean bold,
+                boolean shout) {
+            super(c);
+            this.text = text == null ? "" : text;
+            this.sp = sp;
+            this.color = color;
+            this.bold = bold;
+            this.shout = shout;
+            setupPaint();
+        }
+
+        private void setupPaint() {
+            Context c = getContext();
+            paint.setTypeface(typeface(c, bold));
+            paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                    sp, c.getResources().getDisplayMetrics()));
+            int th = theme(c);
+            if (th == PERSONA) paint.setTextSkewX(-0.22f);
+            else if (th == ARENA) paint.setTextSkewX(-0.12f);
+            else if (th == MANGA) paint.setTextSkewX(-0.04f);
+            if (th == CYBER || th == BRUTAL) paint.setLetterSpacing(0.06f);
+            else if (th == ARENA) paint.setLetterSpacing(0.04f);
+            else if (th == MANGA) paint.setLetterSpacing(0.02f);
+        }
+
+        void setText(String t) {
+            text = t == null ? "" : t;
+            requestLayout();
+            invalidate();
+        }
+
+        String getText() {
+            return text;
+        }
+
+        void setTextColor(int col) {
+            color = col;
+            invalidate();
+        }
+
+        void setCenter(boolean v) {
+            center = v;
+            invalidate();
+        }
+
+        void setOrnament(boolean v) {
+            ornament = v;
+            requestLayout();
+            invalidate();
+        }
+
+        void setMaxLines(int v) {
+            maxLines = Math.max(1, v);
+            requestLayout();
+        }
+
+        private String label() {
+            int th = theme(getContext());
+            return (shout && (th == BRUTAL || th == CYBER || th == PERSONA))
+                    ? text.toUpperCase() : text;
+        }
+
+        private float lineH() {
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            return (fm.descent - fm.ascent) * 1.08f;
+        }
+
+        @Override
+        protected void onMeasure(int wSpec, int hSpec) {
+            int avail = MeasureSpec.getSize(wSpec)
+                    - getPaddingLeft() - getPaddingRight();
+            if (MeasureSpec.getMode(wSpec) == MeasureSpec.UNSPECIFIED || avail <= 0) {
+                avail = Math.round(paint.measureText(label())) + dp(getContext(), 16);
+            }
+            lines = wrap(label(), avail);
+            float widest = 0;
+            for (String l : lines) widest = Math.max(widest, paint.measureText(l));
+            int w = Math.round(widest) + getPaddingLeft() + getPaddingRight()
+                    + dp(getContext(), ornament ? 34 : 10);
+            if (MeasureSpec.getMode(wSpec) == MeasureSpec.EXACTLY) {
+                w = MeasureSpec.getSize(wSpec);
+            } else if (MeasureSpec.getMode(wSpec) == MeasureSpec.AT_MOST) {
+                w = Math.min(w, MeasureSpec.getSize(wSpec));
+            }
+            int h = Math.round(lineH() * lines.size())
+                    + getPaddingTop() + getPaddingBottom() + dp(getContext(), 6);
+            setMeasuredDimension(w, h);
+        }
+
+        private java.util.List<String> wrap(String t, int avail) {
+            java.util.List<String> out = new java.util.ArrayList<>();
+            if (t.isEmpty()) {
+                out.add("");
+                return out;
+            }
+            String[] words = t.split(" ");
+            String cur = "";
+            for (String word : words) {
+                String trial = cur.isEmpty() ? word : cur + " " + word;
+                if (paint.measureText(trial) <= avail || cur.isEmpty()) {
+                    cur = trial;
+                } else {
+                    out.add(cur);
+                    cur = word;
+                    if (out.size() >= maxLines) break;
+                }
+            }
+            if (out.size() < maxLines && !cur.isEmpty()) out.add(cur);
+            if (out.size() > maxLines) out = out.subList(0, maxLines);
+            // elipsis baris terakhir bila teks kepotong
+            String joined = String.join(" ", out);
+            if (joined.length() < t.length() && !out.isEmpty()) {
+                String last = out.get(out.size() - 1);
+                while (!last.isEmpty() && paint.measureText(last + "…") > avail) {
+                    last = last.substring(0, last.length() - 1);
+                }
+                out.set(out.size() - 1, last + "…");
+            }
+            return out;
+        }
+
+        @Override
+        protected void onDraw(Canvas cv) {
+            Context c = getContext();
+            int th = theme(c);
+            int acc = accent(c);
+            if (lines.isEmpty()) lines = wrap(label(), getWidth());
+            float lh = lineH();
+            float y = getPaddingTop() - paint.getFontMetrics().ascent
+                    + dp(c, 3);
+            for (String line : lines) {
+                float tw = paint.measureText(line);
+                float x = center ? (getWidth() - tw) / 2f : getPaddingLeft();
+                drawStyled(cv, line, x, y, th, acc);
+                y += lh;
+            }
+            if (ornament && th == MANGA) {
+                // bintang empat emas ala Genshin mengapit judul
+                paint.setStyle(Paint.Style.FILL);
+                paint.setShader(null);
+                paint.setColor(Color.rgb(216, 184, 110));
+                float cy = getHeight() / 2f;
+                cv.drawPath(star(dp(c, 12), cy, dp(c, 8), 4), paint);
+                cv.drawPath(star(getWidth() - dp(c, 12), cy, dp(c, 8), 4), paint);
+            }
+        }
+
+        private void drawStyled(Canvas cv, String line, float x, float y,
+                int th, int acc) {
+            Context c = getContext();
+            float u = dp(c, 1);
+            // lapisan bayangan/offset khas tema
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(null);
+            switch (th) {
+                case ARENA:
+                    paint.setColor(withAlpha(acc, 190));
+                    cv.drawText(line, x + 2.2f * u, y + 1.4f * u, paint);
+                    break;
+                case CYBER:
+                    paint.setColor(Color.argb(190, 255, 0, 200));
+                    cv.drawText(line, x + 2.4f * u, y, paint);
+                    paint.setColor(withAlpha(acc, 170));
+                    cv.drawText(line, x - 2.4f * u, y, paint);
+                    break;
+                case PERSONA:
+                    paint.setColor(acc);
+                    cv.drawText(line, x + 3 * u, y + 3 * u, paint);
+                    break;
+                case BRUTAL:
+                    paint.setColor(Color.BLACK);
+                    cv.drawText(line, x + 3 * u, y + 3 * u, paint);
+                    break;
+                case FUN:
+                    paint.setColor(withAlpha(acc, 170));
+                    cv.drawText(line, x, y + 3 * u, paint);
+                    break;
+                case MANGA:
+                    paint.setColor(Color.argb(150, 10, 26, 72));
+                    cv.drawText(line, x, y + 2.4f * u, paint);
+                    break;
+                case GLASS:
+                    paint.setColor(Color.argb(120, 0, 0, 0));
+                    cv.drawText(line, x, y + 2 * u, paint);
+                    break;
+                default:
+                    break;
+            }
+            // outline
+            if (th == PERSONA || th == BRUTAL || th == FUN
+                    || (th == MANGA && lum(color) > 150)) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeJoin(Paint.Join.ROUND);
+                paint.setStrokeWidth(Math.max(1, sp * 0.09f * u));
+                paint.setColor(th == FUN ? Color.WHITE
+                        : th == MANGA ? Color.argb(170, 16, 36, 84) : Color.BLACK);
+                cv.drawText(line, x, y, paint);
+            }
+            // isi: gradasi vertikal
+            paint.setStyle(Paint.Style.FILL);
+            int top = lighten(color, 1.16f);
+            int bot = th == MANGA && color == Color.WHITE
+                    ? Color.rgb(232, 222, 196) : darken(color, 0.88f);
+            paint.setShader(new LinearGradient(0, y - sp * u, 0, y + sp * 0.3f * u,
+                    top, bot, Shader.TileMode.CLAMP));
+            cv.drawText(line, x, y, paint);
+            paint.setShader(null);
         }
     }
 
@@ -1400,9 +1873,9 @@ final class UiTheme {
                     break;
                 case MANGA:
                     plateTop = Color.WHITE;
-                    plateBot = Color.rgb(242, 241, 238);
-                    plateText = Color.BLACK;
-                    plateEdge = Color.BLACK;
+                    plateBot = Color.rgb(246, 249, 253);
+                    plateText = Color.rgb(38, 48, 66);
+                    plateEdge = acc;
                     break;
                 case WIN95:
                     plateTop = plateBot = Color.rgb(192, 192, 192);
@@ -1436,7 +1909,7 @@ final class UiTheme {
                 plate.lineTo(plateL, plateB);
                 plate.close();
             }
-            if (th == BRUTAL || th == MANGA || th == PERSONA) {
+            if (th == BRUTAL || th == PERSONA) {
                 cv.save();
                 cv.translate(dp(3 * scale), dp(3 * scale));
                 paint.setStyle(Paint.Style.FILL);
@@ -1444,7 +1917,7 @@ final class UiTheme {
                 paint.setColor(th == PERSONA ? acc : Color.BLACK);
                 cv.drawPath(plate, paint);
                 cv.restore();
-            } else if (th == ARENA || th == GLASS || th == FUN) {
+            } else if (th == ARENA || th == GLASS || th == FUN || th == MANGA) {
                 cv.save();
                 cv.translate(0, dp(2.5f * scale));
                 paint.setStyle(Paint.Style.FILL);
@@ -1459,7 +1932,7 @@ final class UiTheme {
             cv.drawPath(plate, paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1, dp((th == BRUTAL || th == MANGA) ? 2.6f : 1.6f) * scale));
+            paint.setStrokeWidth(Math.max(1, dp(th == BRUTAL ? 2.6f : 1.6f) * scale));
             paint.setColor(plateEdge);
             cv.drawPath(plate, paint);
             if (th == ARENA) {
@@ -1490,9 +1963,6 @@ final class UiTheme {
             } else if (th == WIN95 || th == WIN10) {
                 emblem.addRect(cx - emblemR, cy - emblemR, cx + emblemR, cy + emblemR,
                         Path.Direction.CW);
-            } else if (th == MANGA) {
-                emblem.addPath(burst(new Rect((int) (cx - emblemR), (int) (cy - emblemR),
-                        (int) (cx + emblemR), (int) (cy + emblemR)), 16, 0.86f));
             } else {
                 emblem.addCircle(cx, cy, emblemR, Path.Direction.CW);
             }
@@ -1560,10 +2030,11 @@ final class UiTheme {
             float oy = top - dp(1 * scale);
             switch (th) {
                 case PERSONA:
-                case MANGA:
                     paint.setColor(acc);
                     cv.drawPath(star(cx, oy + dp(3 * scale), dp(7 * scale), 4), paint);
                     break;
+                case MANGA:
+                    break; // bersih tanpa ornamen
                 case FUN:
                     paint.setColor(acc);
                     cv.drawPath(star(cx - dp(8 * scale), oy + dp(4 * scale), dp(6 * scale), 5), paint);
@@ -1608,13 +2079,26 @@ final class UiTheme {
 
             // nickname di pita
             textPaint.setColor(plateText);
-            String label = (th == BRUTAL || th == CYBER || th == PERSONA || th == MANGA)
+            String label = (th == BRUTAL || th == CYBER || th == PERSONA)
                     ? name.toUpperCase() : name;
             float tx = cx + emblemR + dp(10 * scale);
             float ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f;
             if (th == CYBER) {
                 textPaint.setColor(Color.argb(160, 255, 0, 200));
                 cv.drawText(label, tx + dp(1.6f * scale), ty, textPaint);
+                textPaint.setColor(plateText);
+            }
+            if (th == PERSONA || th == BRUTAL) {
+                textPaint.setStyle(Paint.Style.STROKE);
+                textPaint.setStrokeJoin(Paint.Join.ROUND);
+                textPaint.setStrokeWidth(Math.max(1, dp(2.4f * scale)));
+                textPaint.setColor(th == PERSONA ? acc : Color.BLACK);
+                cv.drawText(label, tx + dp(1.4f * scale), ty + dp(1.4f * scale), textPaint);
+                textPaint.setStyle(Paint.Style.FILL);
+                textPaint.setColor(plateText);
+            } else if (th == MANGA) {
+                textPaint.setColor(Color.argb(90, 77, 163, 232));
+                cv.drawText(label, tx, ty + dp(1.6f * scale), textPaint);
                 textPaint.setColor(plateText);
             }
             cv.drawText(label, tx, ty, textPaint);
@@ -1633,35 +2117,86 @@ final class UiTheme {
     static void styleDialog(AlertDialog dlg) {
         if (dlg == null || dlg.getWindow() == null) return;
         Context c = dlg.getContext();
-        Def d = def(c);
-        dlg.getWindow().setBackgroundDrawable(panel(c, false));
+        // Panel solid + latar diredupkan; blur dimatikan agar teks di
+        // belakang tidak bertumpuk baca dengan isi dialog.
+        dlg.getWindow().setBackgroundDrawable(new ThemedDrawable(c, KIND_DIALOG));
+        dlg.getWindow().addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        dlg.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+        WindowManager.LayoutParams lp = dlg.getWindow().getAttributes();
+        lp.dimAmount = 0.62f;
+        dlg.getWindow().setAttributes(lp);
         View decor = dlg.getWindow().getDecorView();
-        styleTree(c, decor, d);
+        // judul dialog jadi font gambar khas tema
+        View title = decor.findViewById(android.R.id.title);
+        if (title instanceof TextView && title.getParent() instanceof ViewGroup) {
+            ViewGroup parent = (ViewGroup) title.getParent();
+            int idx = parent.indexOfChild(title);
+            DisplayText dt = new DisplayText(c,
+                    ((TextView) title).getText().toString(), 19, dialogText(c),
+                    true, true);
+            dt.setCenter(false);
+            dt.setOrnament(theme(c) == MANGA);
+            dt.setPadding(dp(c, 22), dp(c, 14), dp(c, 22), dp(c, 6));
+            parent.removeViewAt(idx);
+            parent.addView(dt, idx, title.getLayoutParams());
+        }
+        styleTree(c, decor);
+        // Item daftar pilihan (radio) dibuat adapter sesudah show():
+        // styling ulang setelah layout + tiap scroll agar tidak ada
+        // teks putih bawaan tema dialog yang lolos di atas panel terang.
+        decor.post(() -> styleTree(c, decor));
+        decor.postDelayed(() -> styleTree(c, decor), 120);
     }
 
-    private static void styleTree(Context c, View v, Def d) {
+    private static void styleTree(Context c, View v) {
+        int text = dialogText(c);
+        int sub = dialogSub(c);
         if (v instanceof Button) {
             Button btn = (Button) v;
             btn.setBackground(panel(c, true));
-            btn.setTextColor(onPrimary(c));
+            int tc = textColorPref(c);
+            int primaryBg = theme(c) == ARENA ? Color.WHITE : accent(c);
+            btn.setTextColor(tc != 0 && contrast(tc, primaryBg) >= 4.5
+                    ? tc : onPrimary(c));
             styleText(c, btn, true, true);
             btn.setPadding(dp(c, 18), dp(c, 8), dp(c, 18), dp(c, 8));
         } else if (v instanceof EditText) {
             EditText et = (EditText) v;
-            et.setTextColor(d.text);
-            et.setHintTextColor(d.sub);
+            et.setTextColor(text);
+            et.setHintTextColor(sub);
             et.setTypeface(typeface(c, false));
+        } else if (v instanceof CheckedTextView) {
+            CheckedTextView t = (CheckedTextView) v;
+            t.setTextColor(text);
+            t.setTypeface(typeface(c, false));
+            t.setCheckMarkTintList(android.content.res.ColorStateList.valueOf(
+                    readable(accent(c), dialogBg(c))));
         } else if (v instanceof TextView) {
             TextView t = (TextView) v;
-            // judul dialog + item list + pesan ikut warna tema
-            if (t.getCurrentTextColor() != Color.TRANSPARENT) {
-                t.setTextColor(d.text);
-            }
+            t.setTextColor(text);
             t.setTypeface(typeface(c, t.getTypeface() != null && t.getTypeface().isBold()));
+        }
+        if (v instanceof ListView) {
+            ListView lv = (ListView) v;
+            lv.setDivider(new android.graphics.drawable.ColorDrawable(
+                    withAlpha(text, 48)));
+            lv.setDividerHeight(Math.max(1, dp(c, 1)));
+            lv.setOnScrollListener(new AbsListView.OnScrollListener() {
+                @Override
+                public void onScrollStateChanged(AbsListView view, int state) {
+                }
+
+                @Override
+                public void onScroll(AbsListView view, int first, int count, int total) {
+                    for (int i = 0; i < view.getChildCount(); i++) {
+                        styleTree(c, view.getChildAt(i));
+                    }
+                }
+            });
         }
         if (v instanceof ViewGroup) {
             ViewGroup g = (ViewGroup) v;
-            for (int i = 0; i < g.getChildCount(); i++) styleTree(c, g.getChildAt(i), d);
+            for (int i = 0; i < g.getChildCount(); i++) styleTree(c, g.getChildAt(i));
         }
     }
 
@@ -1690,14 +2225,14 @@ final class UiTheme {
             int base = th == PERSONA ? Color.WHITE : (d.dark ? Color.WHITE : Color.BLACK);
             if (th == ARENA) base = Color.rgb(90, 110, 150);
             paint.setColor(withAlpha(base, th == ARENA ? 30 : 34));
-            String label = (th == BRUTAL || th == CYBER || th == MANGA)
+            String label = (th == BRUTAL || th == CYBER)
                     ? text.toUpperCase() : text;
             float tw = paint.measureText(label);
             if (tw <= 0) return;
             float off = motion(c) ? (SystemClock.uptimeMillis() / 28f) % tw : 0f;
             canvas.save();
             canvas.rotate(-16f, getWidth() / 2f, getHeight() / 2f);
-            if (th == PERSONA || th == MANGA) canvas.skew(-0.18f, 0);
+            if (th == PERSONA) canvas.skew(-0.18f, 0);
             float stepY = dp(c, 92);
             for (float y = -getHeight() * 0.4f; y < getHeight() * 1.5f; y += stepY) {
                 float dir = ((int) (y / stepY) % 2 == 0) ? -off : off - tw;
