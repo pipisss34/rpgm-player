@@ -114,6 +114,9 @@ public class VirtualPad extends View {
     private final Path path = new Path();
     private final RectF rect = new RectF();
 
+    private final int padStyle; // 0 sederhana,1 modern flat,2 flat transparan,3 MOBA
+    private final int accentColor;
+    private float joyX, joyY; // offset knob joystick MOBA (-1..1)
     private boolean hidden;
     private boolean extraOpen;
     private boolean haptic;
@@ -187,6 +190,8 @@ public class VirtualPad extends View {
         this.prefs = prefs;
         this.tyrano = tyrano;
         this.listener = listener;
+        padStyle = UiTheme.padStyle(ctx);
+        accentColor = UiTheme.accent(ctx);
         hidden = prefs.getBoolean("hidden", false);
         extraOpen = prefs.getBoolean("extra", false);
         haptic = prefs.getBoolean("haptic", true);
@@ -940,6 +945,16 @@ public class VirtualPad extends View {
             }
         }
         dirMask = dir;
+        joyX = 0f; joyY = 0f;
+        for (Ptr p : ptrs) {
+            if (p.owner == OWNER_DPAD) {
+                float dx = (p.x - dpCx) / (dpSize * 0.5f);
+                float dy = (p.y - dpCy) / (dpSize * 0.5f);
+                float len = (float) Math.hypot(dx, dy);
+                if (len > 1f) { dx /= len; dy /= len; }
+                joyX = dx; joyY = dy;
+            }
+        }
         int nb = (left ? 1 : 0) | (right ? 2 : 0) | (mid ? 4 : 0);
         if (!cursorMode) { // mode normal: D-pad = tombol panah
             if ((dir & 1) != 0) want.add(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -1013,6 +1028,7 @@ public class VirtualPad extends View {
     }
 
     private void drawDpad(Canvas c, float op) {
+        if (padStyle == 3) { drawJoystick(c, op); return; }
         float aw = dpSize / 3f;
         float half = dpSize / 2f;
         float rad = aw * 0.22f;
@@ -1032,10 +1048,42 @@ public class VirtualPad extends View {
         drawArrow(c, dpCx + off, dpCy, 1, 0, t, (dirMask & 2) != 0, op);
     }
 
+    /** Joystick visual MOBA: knob mengikuti sentuhan, respons tetap d-pad arah. */
+    private void drawJoystick(Canvas c, float op) {
+        float baseR = dpSize * 0.5f;
+        fill.setColor(argb(Math.min(0.5f, op), 10, 14, 24));
+        c.drawCircle(dpCx, dpCy, baseR, fill);
+        stroke.setColor(UiTheme.withAlpha(accentColor, (int) (255 * Math.min(1f, op + 0.3f))));
+        c.drawCircle(dpCx, dpCy, baseR, stroke);
+        // penanda arah
+        float t = dpSize * 0.07f;
+        drawArrow(c, dpCx, dpCy - baseR * 0.78f, 0, -1, t, (dirMask & 4) != 0, op);
+        drawArrow(c, dpCx, dpCy + baseR * 0.78f, 0, 1, t, (dirMask & 8) != 0, op);
+        drawArrow(c, dpCx - baseR * 0.78f, dpCy, -1, 0, t, (dirMask & 1) != 0, op);
+        drawArrow(c, dpCx + baseR * 0.78f, dpCy, 1, 0, t, (dirMask & 2) != 0, op);
+        float knobR = dpSize * 0.24f;
+        float kx = dpCx + joyX * baseR * 0.55f;
+        float ky = dpCy + joyY * baseR * 0.55f;
+        fill.setColor(UiTheme.withAlpha(accentColor, (int) (255 * Math.min(1f, op + 0.45f))));
+        c.drawCircle(kx, ky, knobR, fill);
+        stroke.setColor(argb(Math.min(1f, op + 0.4f), 255, 255, 255));
+        c.drawCircle(kx, ky, knobR, stroke);
+        fill.setColor(argb(0.85f, 255, 255, 255));
+        c.drawCircle(kx, ky, knobR * 0.35f, fill);
+    }
+
     private void drawShape(Canvas c, float l, float t, float r, float b, float rad, boolean on, float op) {
         rect.set(l, t, r, b);
-        fill.setColor(on ? argb(op + 0.25f, 255, 255, 255) : argb(op * 0.55f, 0, 0, 0));
-        stroke.setColor(argb(op + 0.15f, 255, 255, 255));
+        if (padStyle == 1) { // modern flat
+            fill.setColor(on ? UiTheme.withAlpha(accentColor, 235) : argb(Math.min(1f, op + 0.35f), 24, 28, 40));
+            stroke.setColor(argb(0f, 0, 0, 0));
+        } else if (padStyle == 2) { // flat transparan
+            fill.setColor(on ? UiTheme.withAlpha(accentColor, 150) : argb(op * 0.18f, 255, 255, 255));
+            stroke.setColor(UiTheme.withAlpha(accentColor, (int) (255 * Math.min(1f, op + 0.25f))));
+        } else {
+            fill.setColor(on ? argb(op + 0.25f, 255, 255, 255) : argb(op * 0.55f, 0, 0, 0));
+            stroke.setColor(argb(op + 0.15f, 255, 255, 255));
+        }
         c.drawRoundRect(rect, rad, rad, fill);
         c.drawRoundRect(rect, rad, rad, stroke);
     }
@@ -1054,8 +1102,20 @@ public class VirtualPad extends View {
     private void drawBtn(Canvas c, Btn b, float op) {
         boolean on = b.pressed || (b.kind == MORE && extraOpen) || (b.kind == CURSOR && cursorMode);
         float eff = (b.kind == EYE && hidden) ? Math.max(0.25f, op * 0.7f) : op;
-        fill.setColor(on ? argb(eff + 0.25f, 255, 255, 255) : argb(eff * 0.55f, 0, 0, 0));
-        stroke.setColor(argb(eff + 0.15f, 255, 255, 255));
+        if (padStyle == 1) {
+            fill.setColor(on ? UiTheme.withAlpha(accentColor, 240) : argb(Math.min(1f, eff + 0.35f), 24, 28, 40));
+            stroke.setColor(argb(0f, 0, 0, 0));
+        } else if (padStyle == 2) {
+            fill.setColor(on ? UiTheme.withAlpha(accentColor, 160) : argb(eff * 0.18f, 255, 255, 255));
+            stroke.setColor(UiTheme.withAlpha(accentColor, (int) (255 * Math.min(1f, eff + 0.25f))));
+        } else if (padStyle == 3) {
+            fill.setColor(on ? UiTheme.withAlpha(accentColor, 245)
+                    : argb(Math.min(0.75f, eff + 0.15f), 12, 18, 32));
+            stroke.setColor(UiTheme.withAlpha(accentColor, (int) (255 * Math.min(1f, eff + 0.35f))));
+        } else {
+            fill.setColor(on ? argb(eff + 0.25f, 255, 255, 255) : argb(eff * 0.55f, 0, 0, 0));
+            stroke.setColor(argb(eff + 0.15f, 255, 255, 255));
+        }
 
         if (isRect(b)) {
             rect.set(b.cx - b.w / 2f, b.cy - b.h / 2f, b.cx + b.w / 2f, b.cy + b.h / 2f);
@@ -1063,11 +1123,18 @@ public class VirtualPad extends View {
             c.drawRoundRect(rect, rr, rr, fill);
             c.drawRoundRect(rect, rr, rr, stroke);
         } else {
-            c.drawCircle(b.cx, b.cy, b.w / 2f, fill);
-            c.drawCircle(b.cx, b.cy, b.w / 2f, stroke);
+            float rr = b.w / 2f * (padStyle == 3 && b.kind == ROUND ? 1.28f : 1f);
+            c.drawCircle(b.cx, b.cy, rr, fill);
+            c.drawCircle(b.cx, b.cy, rr, stroke);
+            if (padStyle == 3 && b.kind == ROUND) {
+                stroke.setColor(argb(0.35f, 255, 255, 255));
+                c.drawCircle(b.cx, b.cy, rr * 0.78f, stroke);
+            }
         }
 
-        int fg = on ? argb(0.95f, 20, 20, 30) : argb(eff + 0.35f, 255, 255, 255);
+        int fg = on
+                ? (padStyle == 0 ? argb(0.95f, 20, 20, 30) : UiTheme.onAccent(accentColor))
+                : argb(Math.min(1f, eff + 0.45f), 255, 255, 255);
         if (b.kind == EYE) drawEye(c, b, fg);
         else if (b.kind == MORE) drawDots(c, b, fg);
         else drawLabel(c, b, fg);
