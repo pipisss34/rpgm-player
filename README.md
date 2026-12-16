@@ -31,9 +31,35 @@ Game tidak disalin: dibaca langsung dari foldernya (jadi hemat penyimpanan). Jan
 - **Terjemahan otomatis** gaya MTool (Google Translate, perlu internet): tombol `...` → TERJEMAH. Bahasa tujuan, deteksi otomatis ja/en/zh, bisa dimatikan.
 - **Semua teks di layar**: selain hook dialog/UI biasa, teks yang digambar plugin sendiri (mis. dialog dari file CSV) ditangkap lewat `fillText`/`strokeText`, `PIXI.Text`, dan teks DOM, lalu diterjemahkan per dialog yang sedang dimainkan (hasil di cache). File game tidak diubah dan tidak ada muatan/progres di awal. Teks yang berupa gambar (sprite) tidak bisa diterjemahkan.
 - **UI liquid glass** hanya di launcher player (latar gambar judul ter-blur + zoom pelan, panel/pill/kartu kaca, kilau specular, sapuan cahaya di kartu fokus, efek tekan membal, dialog launcher kaca dengan blur latar Android 12+). UI di dalam game, termasuk tombol virtual dan menu dalam game, tidak diubah.
+- **Plugin Manager (beta)**: dari kartu game di launcher sebelum main (atau menu di dalam game), setara Plugin Manager RPG Maker PC — daftar plugin `js/plugins.js` dengan ON/OFF, urutan naik/turun, deskripsi/author/version dari header plugin, bantuan `@help`, edit parameter sesuai `@type` (boolean, select/combo, number, note, teks), cari plugin, tambah plugin, edit file plugin. Hasil disimpan ke overlay aplikasi, **file asli game tidak diubah**; ada Reset ke asli. Berlaku saat game dibuka (ulang).
 - Save game, localStorage, dan IndexedDB **terpisah per game**.
 - Mode browser dengan shim `require`/`fs` untuk plugin yang butuh NW.js; suara `.ogg`/`.m4a` otomatis dicarikan pasangannya.
 - Menu **Log error JS** untuk melacak masalah (termasuk file yang tidak ketemu, `[404]`).
+
+## Plugin Manager (beta)
+
+Di kartu game pada launcher ada tombol **Plugin Manager** dengan label
+**BETA** kecil di atasnya, jadi plugin bisa diatur sebelum game dimainkan
+(juga tetap bisa dari menu di dalam game). Isinya meniru Plugin Manager
+RPG Maker PC:
+
+- Daftar plugin dari `js/plugins.js`: nama, deskripsi (`@plugindesc`),
+  author, dan version dari header file plugin.
+- Switch **ON/OFF** tiap plugin dan tombol **↑/↓** untuk mengubah urutan
+  muat (urutan berpengaruh di RPG Maker).
+- Ketuk plugin untuk detail: bantuan `@help` dan **parameter** yang bisa
+  diedit sesuai `@type`-nya — boolean jadi switch ON/OFF, select/combo
+  jadi pilihan, number jadi isian angka, note jadi teks banyak baris,
+  tipe lain (file, struct, array) diedit sebagai teks mentah.
+- Kotak **cari** untuk menyaring daftar plugin yang panjang.
+- **Tambah plugin** baru dan **Edit file** plugin.
+- Tombol **Simpan/Batal** yang jelas: perubahan belum tersimpan tidak
+  diterapkan. Hasil simpan masuk ke **overlay aplikasi**
+  (`files/plugin-overlay/<game>/`), disajikan menggantikan `plugins.js`
+  asli saat game jalan — **file asli di folder game tidak diubah**.
+  **Reset ke asli** menghapus overlay dan mengembalikan plugin bawaan.
+- Perubahan berlaku saat game dibuka (ulang), karena `plugins.js`
+  dibaca game saat boot.
 
 ## Auto word wrap & splash
 

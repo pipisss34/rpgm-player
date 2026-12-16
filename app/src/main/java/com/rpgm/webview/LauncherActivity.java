@@ -369,6 +369,44 @@ public class LauncherActivity extends Activity {
         return t;
     }
 
+    /** Tombol Plugin Manager (BETA kecil di atas tulisan), ikut tema aktif. */
+    private LinearLayout pluginButton(GameStore.Game g, float sp) {
+        LinearLayout b = new LinearLayout(this);
+        b.setOrientation(LinearLayout.VERTICAL);
+        b.setGravity(Gravity.CENTER);
+        b.setPadding(dp(18), dp(5), dp(18), dp(7));
+        b.setBackground(UiTheme.slanted(this, false));
+        TextView beta = new TextView(this);
+        beta.setText("BETA");
+        beta.setTextColor(UiTheme.accent(this));
+        beta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+        beta.setLetterSpacing(0.3f);
+        beta.setGravity(Gravity.CENTER);
+        UiTheme.styleText(this, beta, true, false);
+        b.addView(beta);
+        TextView label = new TextView(this);
+        label.setText("Plugin Manager");
+        label.setTextColor(def().text);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+        label.setGravity(Gravity.CENTER);
+        UiTheme.styleText(this, label, true, true);
+        b.addView(label);
+        b.setContentDescription("Plugin Manager beta");
+        b.setOnClickListener(v -> openPluginManager(g));
+        Glass.pressFx(b);
+        return b;
+    }
+
+    private void openPluginManager(GameStore.Game g) {
+        if (g == null) return;
+        if (missing.contains(g.id)) {
+            showMissingDialog(g);
+            return;
+        }
+        PluginManagerDialog.show(this,
+                new SafGameSource(this, Uri.parse(g.uri), g.rootDoc), g.id);
+    }
+
     private TextView badgeView() {
         TextView badge = new TextView(this);
         badge.setText("FOLDER TIDAK DITEMUKAN");
@@ -552,6 +590,10 @@ public class LauncherActivity extends Activity {
         TextView play = playButton("Mulai game");
         play.setOnClickListener(v -> play(g));
         box.addView(play, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout plugin = pluginButton(g, 14);
+        LinearLayout.LayoutParams pmlp = new LinearLayout.LayoutParams(-1, -2);
+        pmlp.topMargin = dp(8);
+        box.addView(plugin, pmlp);
         c.addView(box, new FrameLayout.LayoutParams(-1, -1));
 
         // ikon cover persegi membulat, overlap di atas kartu
@@ -767,6 +809,10 @@ public class LauncherActivity extends Activity {
         TextView play = playButton("Mulai game");
         play.setOnClickListener(v -> play(g));
         row.addView(play);
+        LinearLayout plugin = pluginButton(g, 13);
+        LinearLayout.LayoutParams pmlp = new LinearLayout.LayoutParams(-2, -2);
+        pmlp.leftMargin = dp(10);
+        row.addView(plugin, pmlp);
         c.addView(row, new FrameLayout.LayoutParams(-1, -2));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(10);
@@ -863,6 +909,10 @@ public class LauncherActivity extends Activity {
         title.setGravity(Gravity.CENTER);
         title.setPadding(dp(4), dp(6), dp(4), 0);
         box.addView(title);
+        LinearLayout plugin = pluginButton(g, 11);
+        LinearLayout.LayoutParams pmlp = new LinearLayout.LayoutParams(-1, -2);
+        pmlp.topMargin = dp(6);
+        box.addView(plugin, pmlp);
         c.addView(box, new FrameLayout.LayoutParams(-1, -2));
         c.setOnClickListener(v -> {
             if (missing.contains(g.id)) showMissingDialog(g);
@@ -985,14 +1035,15 @@ public class LauncherActivity extends Activity {
 
     private void showGameMenu(GameStore.Game g) {
         if (g == null) return;
-        String[] items = {"Pengaturan game", "Buat pintasan", "Hapus data simpanan game...",
-                "Hapus dari daftar"};
+        String[] items = {"Pengaturan game", "Plugin Manager (beta)", "Buat pintasan",
+                "Hapus data simpanan game...", "Hapus dari daftar"};
         UiTheme.showThemed(new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle(g.title)
                 .setItems(items, (d, w) -> {
                     if (w == 0) GameConfigDialog.show(this, g, this::refresh);
-                    else if (w == 1) pin(g);
-                    else if (w == 2) confirmWipe(g);
+                    else if (w == 1) openPluginManager(g);
+                    else if (w == 2) pin(g);
+                    else if (w == 3) confirmWipe(g);
                     else confirmRemove(g);
                 })
                 );
@@ -1012,6 +1063,7 @@ public class LauncherActivity extends Activity {
 
     private void wipeData(GameStore.Game g) {
         deleteRec(new File(new File(getFilesDir(), "nodefs"), g.id));
+        deleteRec(PluginManagerDialog.overlayDir(this, g.id));
         getSharedPreferences("pad_" + g.id, MODE_PRIVATE).edit().clear().apply();
         getSharedPreferences("trans_" + g.id, MODE_PRIVATE).edit().clear().apply();
         try {

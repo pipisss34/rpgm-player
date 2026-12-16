@@ -83,15 +83,27 @@ a{color:#8fb0ff}footer{margin-top:44px;color:#7d87a5;font-size:.9rem}
 <ul>
 <li>Pengaturan terjemahan dan lebar teks.</li>
 <li>Layout tombol virtual.</li>
-<li>Plugin Manager: mengaktifkan dan menonaktifkan plugin game. Perubahan plugin ditulis ke overlay aplikasi, file asli game tetap utuh.</li>
+<li>Plugin Manager (beta): lihat bagian berikutnya.</li>
 <li>Cheat dan log JavaScript untuk membantu memeriksa error game.</li>
 </ul>
 <div class="note">Kalau game error atau layar hitam, buka log JavaScript-nya dan sertakan isinya saat melapor lewat Issues di GitHub. Itu jauh lebih membantu daripada sekadar bilang error.</div>
 
-<h2>8. Update aplikasi</h2>
+<h2>8. Plugin Manager (beta)</h2>
+<p>Di kartu game pada launcher ada tombol <b>Plugin Manager</b> dengan label <b>BETA</b> kecil di atasnya, jadi plugin bisa diatur sebelum game dimainkan. Dari menu di dalam game juga tetap bisa. Isinya meniru Plugin Manager RPG Maker PC:</p>
+<ul>
+<li>Daftar plugin dari <code>js/plugins.js</code>: nama, deskripsi (<code>@plugindesc</code>), author, dan version dari header file plugin.</li>
+<li>Switch <b>ON/OFF</b> tiap plugin dan tombol <b>↑/↓</b> untuk mengubah urutan muat. Urutan berpengaruh di RPG Maker: plugin di atas dimuat lebih dulu.</li>
+<li>Ketuk plugin untuk detail: bantuan <code>@help</code> dan <b>parameter</b> yang bisa diedit sesuai <code>@type</code>-nya. Boolean jadi switch ON/OFF, select/combo jadi pilihan, number jadi isian angka, note jadi teks banyak baris, tipe lain seperti file, struct, dan array diedit sebagai teks mentah.</li>
+<li>Kotak <b>cari</b> untuk menyaring daftar plugin yang panjang.</li>
+<li><b>Tambah plugin</b> baru dan <b>Edit file</b> plugin.</li>
+<li>Tombol <b>Simpan/Batal</b> yang jelas: perubahan yang belum disimpan tidak diterapkan. Parameter yang diubah di detail baru diterapkan setelah menekan Simpan di Plugin Manager.</li>
+</ul>
+<p>Hasil simpan masuk ke <b>overlay aplikasi</b> dan disajikan menggantikan <code>plugins.js</code> asli saat game jalan, jadi <b>file asli di folder game tidak diubah</b>. Tombol <b>Reset ke asli</b> menghapus overlay dan mengembalikan plugin bawaan game. Perubahan berlaku saat game dibuka (ulang), karena <code>plugins.js</code> dibaca game saat boot.</p>
+
+<h2>9. Update aplikasi</h2>
 <p>Saat launcher dibuka, RPGM Player memeriksa rilis terbaru di GitHub maksimal sekali sehari. Kalau ada versi baru, muncul popup dengan pilihan Download atau Nanti. Saat offline atau pemeriksaan gagal, popup tidak mengganggu.</p>
 
-<h2>9. Tanya jawab</h2>
+<h2>10. Tanya jawab</h2>
 <h3>Kenapa dialog tidak terjemahan?</h3>
 <p>Periksa pengaturan terjemahan game itu sudah menyala dan bahasa sumbernya sesuai. Kalau teksnya bagian dari gambar, memang tidak bisa diterjemahkan. Dialog pertama juga butuh jaringan untuk diterjemahkan.</p>
 <h3>Kenapa kartu game abu-abu?</h3>

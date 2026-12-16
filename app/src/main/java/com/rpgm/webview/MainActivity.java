@@ -559,6 +559,13 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
 
         private byte[] readBytes0(String p) {
             try {
+                // Overlay Plugin Manager didahulukan untuk plugins.js/plugin.
+                File pf = PluginManagerDialog.overlayFile(MainActivity.this, game.id, p);
+                if (pf != null && pf.isFile()) {
+                    try (FileInputStream in = new FileInputStream(pf)) {
+                        return readAll(in);
+                    }
+                }
                 File f = ov(p);
                 if (f != null && f.isFile()) {
                     try (FileInputStream in = new FileInputStream(f)) {
@@ -724,6 +731,15 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     private InputStream openAsset(String assetPath) {
         String rel = assetPath.startsWith(ASSET_ROOT) ? assetPath.substring(ASSET_ROOT.length()) : "/" + assetPath;
         if (rel.isEmpty()) rel = "/";
+        // Overlay Plugin Manager: plugins.js/file plugin hasil edit disajikan
+        // menggantikan aslinya; file asli di folder game tidak diubah.
+        File pf = PluginManagerDialog.overlayFile(this, game.id, rel);
+        if (pf != null && pf.isFile()) {
+            try {
+                return new FileInputStream(pf);
+            } catch (IOException | RuntimeException ignored) {
+            }
+        }
         try {
             return src.open(rel);
         } catch (IOException | RuntimeException e) {
@@ -1100,7 +1116,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
                             showLog();
                             break;
                         case 3:
-                            PluginManagerDialog.show(this, src);
+                            PluginManagerDialog.show(this, src, game.id);
                             break;
                         case 4:
                             finish();
