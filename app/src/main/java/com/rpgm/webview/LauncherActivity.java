@@ -60,6 +60,7 @@ public class LauncherActivity extends Activity {
     private FrameLayout content;
     private TextView topInfo;
     private HorizontalScrollView hsv;
+    private View plusSlideCard;
 
     private List<GameStore.Game> games = new ArrayList<>();
     private final java.util.Set<String> missing = new java.util.HashSet<>();
@@ -171,7 +172,7 @@ public class LauncherActivity extends Activity {
         top.addView(spacer2, new LinearLayout.LayoutParams(0, 1, 1f));
 
         topInfo = new TextView(this);
-        topInfo.setTextColor(d.sub);
+        topInfo.setTextColor(d.text);
         topInfo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         topInfo.setGravity(Gravity.CENTER);
         topInfo.setPadding(dp(26), dp(9), dp(26), dp(9));
@@ -179,18 +180,20 @@ public class LauncherActivity extends Activity {
         top.addView(topInfo);
 
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+        UiTheme.enter(this, top, 0);
 
         // ---- strip footer bawah
         TextView footer = new TextView(this);
         String nick = UiTheme.nickname(this);
         footer.setText("✦  RPGM Player" + (nick.isEmpty() ? "" : "  ·  " + nick));
-        footer.setTextColor(d.sub);
+        footer.setTextColor(d.text);
         footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(6), 0, dp(6));
         footer.setBackground(UiTheme.footer(this));
         UiTheme.styleText(this, footer, false, false);
         root.addView(footer, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        UiTheme.enter(this, footer, 1);
 
         setContentView(root);
     }
@@ -242,9 +245,14 @@ public class LauncherActivity extends Activity {
         splash.addView(box, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
         splash.setOnClickListener(v -> root.removeView(splash));
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        UiTheme.enter(this, box, 0);
         ui.postDelayed(() -> {
-            splash.animate().alpha(0f).setDuration(350)
-                    .withEndAction(() -> root.removeView(splash)).start();
+            if (UiTheme.motion(this)) {
+                splash.animate().alpha(0f).setDuration(350)
+                        .withEndAction(() -> root.removeView(splash)).start();
+            } else {
+                root.removeView(splash);
+            }
         }, 1500);
     }
 
@@ -444,12 +452,16 @@ public class LauncherActivity extends Activity {
             return false;
         });
         hsv.setOnScrollChangeListener((v, x, y, ox, oy) -> {
-            int i = indexAt(x);
-            if (i >= 0 && i != cur) setFocus(i);
+            int slot = slotAt(x);
+            if (slideOffset == 1 && slot == 0) setFocusPlus();
+            else setFocus(slot - slideOffset);
             ui.removeCallbacks(snap);
             if (!touching) ui.postDelayed(snap, 140);
         });
 
+        for (int i = 0; i < strip.getChildCount(); i++) {
+            UiTheme.enter(this, strip.getChildAt(i), i);
+        }
         final int st = start;
         hsv.post(() -> {
             hsv.scrollTo((st + slideOffset) * step(), 0);
@@ -459,32 +471,56 @@ public class LauncherActivity extends Activity {
 
     private FrameLayout plusCard(int cardH) {
         FrameLayout c = new FrameLayout(this);
-        c.setBackground(UiTheme.slanted(this, false));
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER);
+        View panel = new View(this);
+        panel.setBackground(UiTheme.slanted(this, false));
+        int iconSize = Math.min(dp(168), Math.round(cardH * 0.44f));
+        int overlap = Math.round(iconSize * 0.34f);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, -1);
+        plp.topMargin = overlap;
+        c.addView(panel, plp);
+        // ikon + persegi setara ikon cover game, overlap di atas kartu
+        FrameLayout iconBox = new FrameLayout(this);
+        iconBox.setBackground(UiTheme.coverFrame(this));
         TextView plus = new TextView(this);
         plus.setText("+");
         plus.setTextColor(UiTheme.accent(this));
-        plus.setTypeface(Typeface.DEFAULT_BOLD);
-        plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 64);
+        UiTheme.styleText(this, plus, true, false);
+        plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 52);
         plus.setGravity(Gravity.CENTER);
-        box.addView(plus);
-        TextView label = new TextView(this);
-        label.setText("Tambah game");
-        label.setTextColor(def().text);
-        label.setTypeface(Typeface.DEFAULT_BOLD);
-        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        iconBox.addView(plus, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        c.addView(iconBox, ilp);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(34), iconSize + dp(10), dp(34), dp(18));
+        TextView label = titleView("Tambah game", 20);
         label.setGravity(Gravity.CENTER);
         box.addView(label);
+        TextView sub = new TextView(this);
+        sub.setText("Pilih folder game");
+        sub.setTextColor(def().sub);
+        UiTheme.styleText(this, sub, false, false);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        sub.setGravity(Gravity.CENTER);
+        sub.setPadding(0, dp(3), 0, dp(12));
+        box.addView(sub);
+        View spacer = new View(this);
+        box.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1f));
+        TextView add = playButton("Tambah game");
+        add.setOnClickListener(v -> pickFolder());
+        box.addView(add, new LinearLayout.LayoutParams(-1, -2));
         c.addView(box, new FrameLayout.LayoutParams(-1, -1));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
         lp.rightMargin = gap;
         c.setLayoutParams(lp);
-        c.setScaleX(0.92f);
-        c.setScaleY(0.92f);
-        c.setAlpha(0.8f);
+        c.setScaleX(0.94f);
+        c.setScaleY(0.94f);
+        c.setAlpha(0.96f);
+        c.setContentDescription("Tambah game");
         c.setOnClickListener(v -> pickFolder());
+        plusSlideCard = c;
         return c;
     }
 
@@ -555,9 +591,9 @@ public class LauncherActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
         lp.rightMargin = gap;
         c.setLayoutParams(lp);
-        c.setScaleX(0.92f);
-        c.setScaleY(0.92f);
-        c.setAlpha(0.75f);
+        c.setScaleX(0.94f);
+        c.setScaleY(0.94f);
+        c.setAlpha(0.96f);
         c.setOnClickListener(v -> {
             if (missing.contains(g.id)) showMissingDialog(g);
             else if (idx == cur) play(g);
@@ -590,30 +626,75 @@ public class LauncherActivity extends Activity {
         return cardW + gap;
     }
 
-    private int indexAt(int scrollX) {
-        if (games.isEmpty()) return -1;
-        int i = Math.round(scrollX / (float) step()) - slideOffset;
-        return Math.max(0, Math.min(games.size() - 1, i));
+    /** Slot slide terdekat, TERMASUK kartu + di slot 0 bila ada. */
+    private int slotAt(int scrollX) {
+        int max = games.size() + slideOffset - 1;
+        int slot = Math.round(scrollX / (float) step());
+        return Math.max(0, Math.min(max, slot));
     }
 
     private final Runnable snap = new Runnable() {
         @Override
         public void run() {
-            if (touching || cur < 0 || hsv == null) return;
-            int target = (cur + slideOffset) * step();
-            if (Math.abs(hsv.getScrollX() - target) > 2) hsv.smoothScrollTo(target, 0);
+            if (touching || hsv == null) return;
+            // snap ke slot terdekat termasuk kartu +; jangan paksa balik
+            // ke game pertama saat user menggeser ke tambah game.
+            int target = slotAt(hsv.getScrollX()) * step();
+            if (Math.abs(hsv.getScrollX() - target) > 2) {
+                if (UiTheme.motion(LauncherActivity.this)) hsv.smoothScrollTo(target, 0);
+                else hsv.scrollTo(target, 0);
+            }
         }
     };
+
+    private void setFocusPlus() {
+        if (cur == -2) return;
+        cur = -2;
+        topInfo.setText("Tambah game");
+        if (plusSlideCard != null) {
+            if (UiTheme.motion(this)) {
+                plusSlideCard.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(160).start();
+            } else {
+                plusSlideCard.setScaleX(1f);
+                plusSlideCard.setScaleY(1f);
+                plusSlideCard.setAlpha(1f);
+            }
+        }
+        for (int k = 0; k < cards.size(); k++) {
+            boolean miss = missing.contains(games.get(k).id);
+            float al = miss ? 0.6f : 0.96f;
+            if (UiTheme.motion(this)) {
+                cards.get(k).animate().scaleX(0.94f).scaleY(0.94f).alpha(al)
+                        .setDuration(160).start();
+            } else {
+                cards.get(k).setScaleX(0.94f);
+                cards.get(k).setScaleY(0.94f);
+                cards.get(k).setAlpha(al);
+            }
+        }
+    }
 
     private void setFocus(int i) {
         if (i < 0 || i >= games.size() || i == cur) return;
         cur = i;
+        if (plusSlideCard != null) {
+            plusSlideCard.setScaleX(0.94f);
+            plusSlideCard.setScaleY(0.94f);
+            plusSlideCard.setAlpha(0.96f);
+        }
         GameStore.Game g = games.get(i);
         for (int k = 0; k < cards.size(); k++) {
             boolean on = k == i;
             boolean miss = missing.contains(games.get(k).id);
-            cards.get(k).animate().scaleX(on ? 1f : 0.92f).scaleY(on ? 1f : 0.92f)
-                    .alpha(miss ? (on ? 0.6f : 0.45f) : (on ? 1f : 0.75f)).setDuration(160).start();
+            float sc = on ? 1f : 0.94f;
+            float al = miss ? (on ? 0.72f : 0.6f) : (on ? 1f : 0.96f);
+            if (UiTheme.motion(this)) {
+                cards.get(k).animate().scaleX(sc).scaleY(sc).alpha(al).setDuration(160).start();
+            } else {
+                cards.get(k).setScaleX(sc);
+                cards.get(k).setScaleY(sc);
+                cards.get(k).setAlpha(al);
+            }
         }
         topInfo.setText(g.engine.isEmpty() ? games.size() + " game" : g.engine);
         getSharedPreferences("launcher", MODE_PRIVATE).edit().putString("last", g.id).apply();
@@ -640,6 +721,7 @@ public class LauncherActivity extends Activity {
         content.addView(sv, new FrameLayout.LayoutParams(-1, -1));
         if (UiTheme.plusPos(this) == 0) list.addView(addRow());
         for (int i = 0; i < games.size(); i++) list.addView(listRow(games.get(i), i));
+        for (int i = 0; i < list.getChildCount(); i++) UiTheme.enter(this, list.getChildAt(i), i);
         if (!games.isEmpty()) {
             cur = 0;
             showBackground(games.get(0));
@@ -739,7 +821,16 @@ public class LauncherActivity extends Activity {
         }
         if (!games.isEmpty()) {
             cur = 0;
-            showBackground(games.get(0));
+            for (int r = 0; r < grid.getChildCount(); r++) {
+            android.view.View rowV = grid.getChildAt(r);
+            if (rowV instanceof LinearLayout) {
+                LinearLayout rl = (LinearLayout) rowV;
+                for (int cc = 0; cc < rl.getChildCount(); cc++) {
+                    UiTheme.enter(this, rl.getChildAt(cc), r * 4 + cc);
+                }
+            }
+        }
+        showBackground(games.get(0));
         }
     }
 

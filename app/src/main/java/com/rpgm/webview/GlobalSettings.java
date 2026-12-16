@@ -94,9 +94,30 @@ final class GlobalSettings {
                 Toast.makeText(a, "Tema Windows 95 warnanya tetap klasik", Toast.LENGTH_SHORT).show();
                 return;
             }
-            accentPicker(a, onChanged);
+            colorPicker(a, onChanged, "accent", "Warna aksen", false);
         });
         box.addView(rAccent);
+        int tc = UiTheme.textColorPref(a);
+        TextView rText = row(a, "Warna teks launcher",
+                tc == 0 ? "Ikut tema" : String.format("#%06X", tc & 0xFFFFFF));
+        rText.setOnClickListener(v -> colorPicker(a, onChanged, "textColor",
+                "Warna teks launcher", true));
+        box.addView(rText);
+        TextView rMotion = row(a, "UI motion", UiTheme.motion(a) ? "Nyala" : "Mati");
+        rMotion.setOnClickListener(v -> choose(a, "UI motion",
+                new String[]{"Nyala", "Mati"}, UiTheme.motion(a) ? 0 : 1, i -> {
+                    UiTheme.prefs(a).edit().putBoolean("motion", i == 0).apply();
+                    onChanged.run();
+                }));
+        box.addView(rMotion);
+        TextView rRunning = row(a, "Teks running background",
+                UiTheme.runningOn(a) ? "Nyala" : "Mati");
+        rRunning.setOnClickListener(v -> choose(a, "Teks running background",
+                new String[]{"Nyala", "Mati"}, UiTheme.runningOn(a) ? 0 : 1, i -> {
+                    UiTheme.prefs(a).edit().putBoolean("running", i == 0).apply();
+                    onChanged.run();
+                }));
+        box.addView(rRunning);
         TextView rList = row(a, "Tampilan daftar game", UiTheme.LIST_NAMES[UiTheme.listMode(a)]);
         rList.setOnClickListener(v -> choose(a, "Tampilan daftar game", UiTheme.LIST_NAMES,
                 UiTheme.listMode(a), i -> {
@@ -167,7 +188,8 @@ final class GlobalSettings {
                 );
     }
 
-    private static void accentPicker(Activity a, Runnable onChanged) {
+    private static void colorPicker(Activity a, Runnable onChanged, String key,
+            String title, boolean allowDefault) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(a, 18), dp(a, 12), dp(a, 18), dp(a, 4));
@@ -186,7 +208,7 @@ final class GlobalSettings {
             lp.setMargins(dp(a, 4), dp(a, 4), dp(a, 4), dp(a, 4));
             sw.setLayoutParams(lp);
             sw.setOnClickListener(v -> {
-                UiTheme.prefs(a).edit().putInt("accent", color).apply();
+                UiTheme.prefs(a).edit().putInt(key, color).apply();
                 onChanged.run();
             });
             grid.addView(sw);
@@ -198,17 +220,25 @@ final class GlobalSettings {
             }
         }
         box.addView(grid);
+        if (allowDefault) {
+            TextView defRow = row(a, "Ikut tema (default)", "");
+            defRow.setOnClickListener(v -> {
+                UiTheme.prefs(a).edit().remove(key).apply();
+                onChanged.run();
+            });
+            box.addView(defRow);
+        }
         EditText hex = new EditText(a);
         hex.setHint("Warna custom, contoh #00C8E6");
         hex.setSingleLine(true);
         box.addView(hex, new LinearLayout.LayoutParams(-1, -2));
         UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
-                .setTitle("Warna aksen")
+                .setTitle(title)
                 .setView(box)
                 .setPositiveButton("Pakai warna custom", (d, w) -> {
                     try {
                         int color = Color.parseColor(hex.getText().toString().trim());
-                        UiTheme.prefs(a).edit().putInt("accent", color).apply();
+                        UiTheme.prefs(a).edit().putInt(key, color).apply();
                         onChanged.run();
                     } catch (RuntimeException e) {
                         Toast.makeText(a, "Format warna salah, contoh #00C8E6", Toast.LENGTH_LONG).show();
