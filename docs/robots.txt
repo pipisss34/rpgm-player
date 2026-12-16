@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pipisss34.github.io/rpgm-player/sitemap.xml
