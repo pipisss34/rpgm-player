@@ -69,39 +69,55 @@ final class UiTheme {
         return c.getSharedPreferences("ui", Context.MODE_PRIVATE);
     }
 
+    // Prefs rusak/tipe berubah antar versi tidak boleh mematikan launcher.
+    private static int prefInt(Context c, String k, int def) {
+        try { return prefs(c).getInt(k, def); }
+        catch (RuntimeException e) { return def; }
+    }
+
+    private static boolean prefBool(Context c, String k, boolean def) {
+        try { return prefs(c).getBoolean(k, def); }
+        catch (RuntimeException e) { return def; }
+    }
+
     static int theme(Context c) {
-        return clamp(prefs(c).getInt("theme", 0), 0, THEME_NAMES.length - 1);
+        return clamp(prefInt(c, "theme", 0), 0, THEME_NAMES.length - 1);
     }
 
     static int listMode(Context c) {
-        return clamp(prefs(c).getInt("listMode", 0), 0, 2);
+        return clamp(prefInt(c, "listMode", 0), 0, 2);
     }
 
     static int plusPos(Context c) {
-        return clamp(prefs(c).getInt("plusPos", 0), 0, 1);
+        return clamp(prefInt(c, "plusPos", 0), 0, 1);
     }
 
     static int padStyle(Context c) {
-        return clamp(prefs(c).getInt("padStyle", 0), 0, 3);
+        return clamp(prefInt(c, "padStyle", 0), 0, 3);
     }
 
     /** Orientasi launcher saja: 0 landscape (default), 1 portrait, 2 otomatis. */
     static int orientation(Context c) {
-        return clamp(prefs(c).getInt("orientation", 0), 0, 2);
+        return clamp(prefInt(c, "orientation", 0), 0, 2);
     }
 
     static String nickname(Context c) {
-        return prefs(c).getString("nickname", "");
+        try {
+            String n = prefs(c).getString("nickname", "");
+            return n == null ? "" : n;
+        } catch (RuntimeException e) {
+            return "";
+        }
     }
 
     /** UI motion on/off (default on). Off = semua diam, tanpa animasi latar. */
     static boolean motion(Context c) {
-        return prefs(c).getBoolean("motion", true);
+        return prefBool(c, "motion", true);
     }
 
     /** Running teks on/off (default on); Win10/95 tetap tidak tampil. */
     static boolean runningOn(Context c) {
-        return prefs(c).getBoolean("running", true);
+        return prefBool(c, "running", true);
     }
 
     // ------------------------------------------------------------ background
@@ -110,7 +126,7 @@ final class UiTheme {
 
     /** Mode background launcher: 0 ikut tema (default), 1 gambar custom user. */
     static int bgMode(Context c) {
-        return clamp(prefs(c).getInt("bgMode", 0), 0, 1);
+        return clamp(prefInt(c, "bgMode", 0), 0, 1);
     }
 
     static File customBgFile(Context c) {
@@ -123,22 +139,22 @@ final class UiTheme {
 
     /** Background ikon/cover transparan on/off (default on, 25%). */
     static boolean bgIconOn(Context c) {
-        return prefs(c).getBoolean("bgIcon", true);
+        return prefBool(c, "bgIcon", true);
     }
 
     /** Tingkat transparansi background ikon: persen opacity 0-80. */
     static int bgIconAlpha(Context c) {
-        return clamp(prefs(c).getInt("bgIconAlpha", 25), 0, 80);
+        return clamp(prefInt(c, "bgIconAlpha", 25), 0, 80);
     }
 
     /** Tingkat blur background ikon: 0-25. */
     static int bgIconBlur(Context c) {
-        return clamp(prefs(c).getInt("bgIconBlur", 0), 0, 25);
+        return clamp(prefInt(c, "bgIconBlur", 0), 0, 25);
     }
 
     /** Warna teks launcher pilihan user; 0 = ikut tema. */
     static int textColorPref(Context c) {
-        return prefs(c).getInt("textColor", 0);
+        return prefInt(c, "textColor", 0);
     }
 
     private static int clamp(int v, int lo, int hi) {
@@ -284,7 +300,7 @@ final class UiTheme {
     static int accent(Context c) {
         Def d = def(c);
         if (!d.accentEditable) return d.accent;
-        return prefs(c).getInt("accent", d.accent);
+        return prefInt(c, "accent", d.accent);
     }
 
     static int dp(Context c, float v) {
@@ -337,10 +353,21 @@ final class UiTheme {
             case WIN95:
                 return Color.BLACK;
             case MANGA:
-                return Color.WHITE; // burst aksen
+                return readable(Color.WHITE, primaryFill(c));
             default:
                 return onAccent(accent(c));
         }
+    }
+
+    /** Isi tombol utama Anime: aksen digelapkan bila terlalu pucat
+     *  terhadap latar terang, agar tombol tidak nyaris tak terlihat. */
+    static int primaryFill(Context c) {
+        int fill = accent(c);
+        int bg = Color.rgb(244, 246, 250);
+        for (int i = 0; i < 8 && contrast(fill, bg) < 3.0; i++) {
+            fill = darken(fill, 0.82f);
+        }
+        return fill;
     }
 
     // ------------------------------------------------------------ tipografi
@@ -501,9 +528,14 @@ final class UiTheme {
             Bitmap bm = null;
             try {
                 BitmapFactory.Options o = new BitmapFactory.Options();
-                o.inSampleSize = 2;
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(customBgFile(c).getAbsolutePath(), o);
+                int ss = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (ss * 2) >= 1600) ss *= 2;
+                o.inJustDecodeBounds = false;
+                o.inSampleSize = ss;
                 bm = BitmapFactory.decodeFile(customBgFile(c).getAbsolutePath(), o);
-            } catch (RuntimeException ignored) {
+            } catch (RuntimeException | OutOfMemoryError ignored) {
             }
             if (bm != null) return new CustomBgDrawable(c, bm);
         }
@@ -554,6 +586,7 @@ final class UiTheme {
         return new Drawable() {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override public void draw(Canvas cv) {
+              try {
                 Rect b = getBounds();
                 float r = dp(c, 22);
                 Path clip = new Path();
@@ -573,6 +606,15 @@ final class UiTheme {
                 }
                 drawHeroOrnaments(c, cv, b, paint);
                 cv.restore();
+              } catch (RuntimeException | OutOfMemoryError e) {
+                try {
+                    paint.setShader(null);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.rgb(23, 52, 120));
+                    cv.drawRect(getBounds(), paint);
+                } catch (RuntimeException ignored) {
+                }
+              }
             }
             @Override public void setAlpha(int a) { paint.setAlpha(a); }
             @Override public void setColorFilter(ColorFilter cf) { paint.setColorFilter(cf); }
@@ -740,6 +782,20 @@ final class UiTheme {
 
         @Override
         public void draw(Canvas canvas) {
+            try {
+                drawThemed(canvas);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                try {
+                    paint.setShader(null);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.rgb(238, 242, 250));
+                    canvas.drawRect(getBounds(), paint);
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+
+        private void drawThemed(Canvas canvas) {
             int th = theme(ctx);
             Def d = def(ctx);
             int acc = accent(ctx);
@@ -1053,7 +1109,7 @@ final class UiTheme {
             Path path = roundPath(rf, r);
             shadow(cv, path, 0, 4, 34);
             if (primary) {
-                fill(cv, path, lighten(acc, 1.12f), acc);
+                fill(cv, path, lighten(primaryFill(ctx), 1.12f), primaryFill(ctx));
             } else {
                 fill(cv, path, Color.WHITE, Color.rgb(248, 250, 253));
                 stroke(cv, path, Color.rgb(214, 222, 233), 1.4f);
@@ -1143,6 +1199,20 @@ final class UiTheme {
 
         @Override
         public void draw(Canvas cv) {
+            try {
+                drawBg(cv);
+            } catch (RuntimeException | OutOfMemoryError e) {
+                try {
+                    paint.setShader(null);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.rgb(232, 238, 248));
+                    cv.drawRect(getBounds(), paint);
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+
+        private void drawBg(Canvas cv) {
             int th = theme(ctx);
             Def d = def(ctx);
             int acc = accent(ctx);
@@ -1656,6 +1726,7 @@ final class UiTheme {
         }
 
         private java.util.List<String> wrap(String t, int avail) {
+            avail = Math.max(avail, dp(getContext(), 24));
             java.util.List<String> out = new java.util.ArrayList<>();
             if (t.isEmpty()) {
                 out.add("");
@@ -2246,7 +2317,7 @@ final class UiTheme {
                 }
             }
             canvas.restore();
-            if (motion(c)) postInvalidateDelayed(50);
+            if (motion(c) && isAttachedToWindow()) postInvalidateDelayed(50);
         }
     }
 }

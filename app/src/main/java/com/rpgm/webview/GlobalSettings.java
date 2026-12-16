@@ -34,8 +34,15 @@ final class GlobalSettings {
         File f = photoFile(a);
         if (!f.isFile()) return null;
         try {
-            return BitmapFactory.decodeFile(f.getAbsolutePath());
-        } catch (RuntimeException e) {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            int ss = 1;
+            while (Math.max(o.outWidth, o.outHeight) / (ss * 2) >= 512) ss *= 2;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = ss;
+            return BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        } catch (RuntimeException | OutOfMemoryError e) {
             return null;
         }
     }

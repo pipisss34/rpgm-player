@@ -29,6 +29,7 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.EditText;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -78,9 +79,22 @@ public class LauncherActivity extends Activity {
     private int cardW, gap, slideOffset;
     private boolean touching;
     private int lastOrientation;
+    private long lastRecreateAt;
+    // Navigasi tema Anime: 0 Beranda, 1 Game, 2 Jelajah
+    private int animePage = 0;
+    private String animeQuery = "";
+    private final List<TextView> animeNavViews = new ArrayList<>();
 
     private int dp(float v) {
         return UiTheme.dp(this, v);
+    }
+
+    private void ioRun(Runnable r) {
+        try {
+            ioRun(r);
+        } catch (RuntimeException ignored) {
+            // executor sudah shutdown saat recreate/destroy
+        }
     }
 
     private UiTheme.Def def() {
@@ -99,12 +113,59 @@ public class LauncherActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        buildUi();
+        try {
+            buildUi();
+        } catch (RuntimeException | OutOfMemoryError e) {
+            buildFallbackUi(e);
+        }
         if (!splashShown) {
             splashShown = true;
-            showLauncherSplash();
+            try {
+                showLauncherSplash();
+            } catch (RuntimeException | OutOfMemoryError ignored) {
+            }
         }
         UpdateChecker.check(this);
+    }
+
+    /** UI darurat bila tema/visual gagal dibangun: launcher tetap terbuka. */
+    private void buildFallbackUi(Throwable cause) {
+        try {
+            root = new FrameLayout(this);
+            root.setBackgroundColor(Color.rgb(238, 242, 250));
+            content = new FrameLayout(this);
+            root.addView(content, new FrameLayout.LayoutParams(-1, -1));
+            bgImg = new ImageView(this);
+            topInfo = new TextView(this);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setGravity(Gravity.CENTER);
+            box.setPadding(dp(28), dp(28), dp(28), dp(28));
+            TextView t = new TextView(this);
+            t.setText("Tampilan launcher gagal dimuat.\nReset tampilan untuk kembali ke tema awal.");
+            t.setTextColor(Color.rgb(20, 24, 40));
+            t.setGravity(Gravity.CENTER);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+            box.addView(t);
+            TextView reset = new TextView(this);
+            reset.setText("RESET TAMPILAN");
+            reset.setTextColor(Color.WHITE);
+            reset.setBackgroundColor(Color.rgb(40, 90, 200));
+            reset.setGravity(Gravity.CENTER);
+            reset.setPadding(dp(28), dp(14), dp(28), dp(14));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = dp(18);
+            lp.gravity = Gravity.CENTER_HORIZONTAL;
+            reset.setLayoutParams(lp);
+            reset.setOnClickListener(v -> {
+                getSharedPreferences("ui", MODE_PRIVATE).edit().clear().apply();
+                recreate();
+            });
+            box.addView(reset);
+            root.addView(box, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+            setContentView(root);
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+        }
     }
 
     /** Orientasi launcher saja dari setting; game tidak diubah. */
@@ -126,7 +187,11 @@ public class LauncherActivity extends Activity {
         if (cfg.orientation != lastOrientation
                 && cfg.orientation != Configuration.ORIENTATION_UNDEFINED) {
             lastOrientation = cfg.orientation;
-            recreate();
+            long now = System.currentTimeMillis();
+            if (now - lastRecreateAt > 1200) {
+                lastRecreateAt = now;
+                recreate();
+            }
         }
     }
 
@@ -309,6 +374,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void refresh() {
+        if (root == null || content == null || topInfo == null || bgImg == null) return;
         int sw = root.getWidth(), sh = root.getHeight();
         if (sw <= 0 || sh <= 0) {
             root.post(this::refresh);
@@ -326,7 +392,10 @@ public class LauncherActivity extends Activity {
         missing.clear();
         cur = -1;
         content.removeAllViews();
-        topInfo.setText(games.size() + " game");
+        try {
+            topInfo.setText(games.size() + " game");
+        } catch (RuntimeException ignored) {
+        }
 
         if (games.isEmpty()) {
             bgImg.setImageDrawable(null);
@@ -334,7 +403,9 @@ public class LauncherActivity extends Activity {
             return;
         }
         int mode = UiTheme.listMode(this);
-        if (anime() && mode == 0) buildAnime(sw, sh, keepId);
+        if (anime() && mode == 0 && animePage == 0) buildAnimeHome(sw, sh, keepId);
+        else if (anime() && mode == 0 && animePage == 2) buildAnimeSearch(sw, sh, keepId);
+        else if (anime() && mode == 0) buildAnime(sw, sh, keepId);
         else if (mode == 1) buildList(sw, sh);
         else if (mode == 2) buildGrid(sw, sh);
         else buildSlide(sw, sh, keepId);
@@ -344,7 +415,7 @@ public class LauncherActivity extends Activity {
             final GameStore.Game g = games.get(i);
             final int idx = i;
             if (!GameCovers.file(this, g.id).isFile()) {
-                io.execute(() -> {
+                ioRun(() -> {
                     try {
                         SafGameSource s = new SafGameSource(this, Uri.parse(g.uri), g.rootDoc);
                         if (GameCovers.ensure(this, g, s)) ui.post(() -> onCoverReady(g.id, idx));
@@ -352,7 +423,7 @@ public class LauncherActivity extends Activity {
                     }
                 });
             }
-            io.execute(() -> {
+            ioRun(() -> {
                 boolean ok;
                 try {
                     SafGameSource s = new SafGameSource(this, Uri.parse(g.uri), g.rootDoc);
@@ -363,7 +434,7 @@ public class LauncherActivity extends Activity {
                 if (!ok) ui.post(() -> markMissing(g.id, idx));
             });
         }
-        io.execute(this::updateDynamicShortcuts);
+        ioRun(this::updateDynamicShortcuts);
     }
 
     private View emptyPanel() {
@@ -493,7 +564,7 @@ public class LauncherActivity extends Activity {
 
         TextView plus = new TextView(this);
         plus.setText("+");
-        plus.setTextColor(Color.WHITE);
+        plus.setTextColor(UiTheme.onPrimary(this));
         plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         plus.setGravity(Gravity.CENTER);
         plus.setBackground(UiTheme.panel(this, true));
@@ -520,21 +591,18 @@ public class LauncherActivity extends Activity {
         if (!portrait()) {
             String[] menus = {"Beranda", "Game", "Jelajah"};
             for (int i = 0; i < menus.length; i++) {
+                final int page = i;
                 TextView m = new TextView(this);
                 m.setText(menus[i]);
-                m.setTextColor(def().text);
-                UiTheme.styleText(this, m, i == 1, false);
                 m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                m.setPadding(dp(22), dp(8), dp(22), dp(8));
-                if (i == 1) {
-                    GradientDrawable u = new GradientDrawable();
-                    u.setColor(Color.TRANSPARENT);
-                    m.setBackground(u);
-                    m.setPaintFlags(m.getPaintFlags()
-                            | android.graphics.Paint.UNDERLINE_TEXT_FLAG);
-                }
+                m.setPadding(dp(22), dp(10), dp(22), dp(10));
+                m.setContentDescription(menus[i]);
+                m.setOnClickListener(v -> goAnimePage(page));
+                Glass.pressFx(m);
+                animeNavViews.add(m);
                 top.addView(m);
             }
+            updateAnimeNav();
         }
         View spacer2 = new View(this);
         top.addView(spacer2, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -547,7 +615,7 @@ public class LauncherActivity extends Activity {
 
         TextView menu = new TextView(this);
         menu.setText("☰ Menu");
-        menu.setTextColor(Color.WHITE);
+        menu.setTextColor(UiTheme.onPrimary(this));
         UiTheme.styleText(this, menu, true, false);
         menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         menu.setGravity(Gravity.CENTER);
@@ -564,13 +632,79 @@ public class LauncherActivity extends Activity {
         topInfo.setVisibility(View.GONE);
         root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
         UiTheme.enter(this, top, 0);
+        if (portrait()) {
+            // Nav bawah portrait: Beranda / Game / Jelajah tetap terjangkau
+            LinearLayout nav = new LinearLayout(this);
+            nav.setOrientation(LinearLayout.HORIZONTAL);
+            nav.setGravity(Gravity.CENTER);
+            nav.setPadding(dp(10), dp(6), dp(10), dp(10));
+            nav.setBackground(UiTheme.panel(this, false));
+            String[] menus = {"Beranda", "Game", "Jelajah"};
+            for (int i = 0; i < menus.length; i++) {
+                final int page = i;
+                TextView m = new TextView(this);
+                m.setText(menus[i]);
+                m.setGravity(Gravity.CENTER);
+                m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                m.setPadding(dp(8), dp(10), dp(8), dp(10));
+                m.setContentDescription(menus[i]);
+                m.setOnClickListener(v -> goAnimePage(page));
+                Glass.pressFx(m);
+                animeNavViews.add(m);
+                nav.addView(m, new LinearLayout.LayoutParams(0, -2, 1f));
+            }
+            updateAnimeNav();
+            root.addView(nav, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+            // konten tidak tertutup nav bawah
+            FrameLayout.LayoutParams cl2 = (FrameLayout.LayoutParams) content.getLayoutParams();
+            cl2.bottomMargin = dp(64);
+            content.setLayoutParams(cl2);
+        }
         setContentView(root);
+    }
+
+    private void goAnimePage(int page) {
+        if (animePage == page) return;
+        animePage = page;
+        updateAnimeNav();
+        refresh();
+    }
+
+    private void updateAnimeNav() {
+        for (int i = 0; i < animeNavViews.size(); i++) {
+            TextView m = animeNavViews.get(i);
+            boolean sel = i == animePage;
+            m.setTextColor(sel ? UiTheme.readable(UiTheme.accent(this),
+                    Color.rgb(244, 246, 250)) : def().text);
+            UiTheme.styleText(this, m, sel, false);
+            m.setPaintFlags(sel
+                    ? m.getPaintFlags() | android.graphics.Paint.UNDERLINE_TEXT_FLAG
+                    : m.getPaintFlags() & ~android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+        }
+    }
+
+    /** Pilih game: cur diganti DULU agar refresh tidak kembali ke game lama. */
+    private void selectGame(int idx, boolean toGamePage) {
+        if (idx < 0 || idx >= games.size()) return;
+        GameStore.Game g = games.get(idx);
+        if (missing.contains(g.id)) {
+            showMissingDialog(g);
+            return;
+        }
+        cur = idx;
+        getSharedPreferences("launcher", MODE_PRIVATE).edit()
+                .putString("last", g.id).apply();
+        if (toGamePage) {
+            animePage = 1;
+            updateAnimeNav();
+        }
+        refresh();
     }
 
     private TextView animePill(String text, boolean primary) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextColor(primary ? Color.WHITE : def().text);
+        t.setTextColor(primary ? UiTheme.onPrimary(this) : def().text);
         UiTheme.styleText(this, t, true, false);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         t.setGravity(Gravity.CENTER);
@@ -601,6 +735,196 @@ public class LauncherActivity extends Activity {
         return c;
     }
 
+
+    private int animeSel(String keepId) {
+        int sel = 0;
+        for (int i = 0; i < games.size(); i++) {
+            if (games.get(i).id.equals(keepId)) sel = i;
+        }
+        cur = sel;
+        return sel;
+    }
+
+    private void padGameLists() {
+        while (cards.size() < games.size()) {
+            cards.add(null); thumbs.add(null); arts.add(null);
+            badges.add(null); playBtns.add(null); titleViews.add(null);
+        }
+    }
+
+    /** Kartu pilihan game (Beranda/Jelajah): ketuk pilih + masuk halaman Game. */
+    private View animeGameCard(int idx, int coverH) {
+        GameStore.Game g = games.get(idx);
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(10), dp(10), dp(10), dp(12));
+        c.setBackground(UiTheme.panel(this, false));
+        FrameLayout fw = new FrameLayout(this);
+        ImageView iv = coverView(g);
+        roundClip(iv, dp(14));
+        fw.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        TextView badge = badgeView();
+        fw.addView(badge, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        if (idx == cur) {
+            View ring = new View(this);
+            GradientDrawable rg = new GradientDrawable();
+            rg.setColor(Color.TRANSPARENT);
+            rg.setCornerRadius(dp(14));
+            rg.setStroke(dp(3), UiTheme.readable(UiTheme.accent(this),
+                    Color.rgb(244, 246, 250)));
+            ring.setBackground(rg);
+            fw.addView(ring, new FrameLayout.LayoutParams(-1, -1));
+        }
+        c.addView(fw, new LinearLayout.LayoutParams(-1, coverH));
+        UiTheme.DisplayText t = titleView(g.title, 15);
+        t.setCenter(false);
+        t.setPadding(dp(4), dp(8), dp(4), 0);
+        c.addView(t);
+        TextView e = engineView(g);
+        e.setPadding(dp(4), dp(2), dp(4), 0);
+        c.addView(e);
+        c.setContentDescription(g.title);
+        c.setOnClickListener(v -> selectGame(idx, true));
+        c.setOnLongClickListener(v -> {
+            showGameMenu(g);
+            return true;
+        });
+        Glass.pressFx(c);
+        padGameLists();
+        cards.set(idx, fw);
+        thumbs.set(idx, iv);
+        badges.set(idx, badge);
+        titleViews.set(idx, t);
+        return c;
+    }
+
+    /** Beranda tema Anime: home pilihan semua game. */
+    private void buildAnimeHome(int sw, int sh, String keepId) {
+        int sel = animeSel(keepId);
+        boolean port = portrait();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(port ? 14 : 28), dp(4), dp(port ? 14 : 28), dp(18));
+        sv.addView(page);
+        content.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        UiTheme.DisplayText h = new UiTheme.DisplayText(this, "Beranda",
+                24, def().text, true, false);
+        h.setCenter(false);
+        h.setOrnament(true);
+        page.addView(h);
+        TextView sub = new TextView(this);
+        sub.setText(games.size() + " game terdaftar · ketuk game untuk membuka halamannya");
+        sub.setTextColor(def().sub);
+        UiTheme.styleText(this, sub, false, false);
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        sub.setPadding(0, dp(4), 0, dp(14));
+        page.addView(sub);
+        int colsN = port ? 2 : 3;
+        int coverH = port ? dp(150) : dp(170);
+        for (int r = 0; r < games.size(); r += colsN) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int k = 0; k < colsN; k++) {
+                int idx = r + k;
+                if (idx < games.size()) {
+                    View card = animeGameCard(idx, coverH);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                    if (k > 0) lp.leftMargin = dp(14);
+                    row.addView(card, lp);
+                } else {
+                    row.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+                }
+            }
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+            if (r > 0) rlp.topMargin = dp(14);
+            page.addView(row, rlp);
+        }
+        TextView add = animePill("+  Tambah game", true);
+        add.setOnClickListener(v -> pickFolder());
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(-1, -2);
+        alp.topMargin = dp(16);
+        page.addView(add, alp);
+        UiTheme.enter(this, page, 0);
+        showBackground(games.get(sel));
+    }
+
+    /** Jelajah tema Anime: cari game terdaftar berdasarkan judul/engine. */
+    private void buildAnimeSearch(int sw, int sh, String keepId) {
+        int sel = animeSel(keepId);
+        boolean port = portrait();
+        ScrollView sv = new ScrollView(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(port ? 14 : 28), dp(4), dp(port ? 14 : 28), dp(18));
+        sv.addView(page);
+        content.addView(sv, new FrameLayout.LayoutParams(-1, -1));
+        UiTheme.DisplayText h = new UiTheme.DisplayText(this, "Jelajah",
+                24, def().text, true, false);
+        h.setCenter(false);
+        h.setOrnament(true);
+        page.addView(h);
+        EditText q = new EditText(this);
+        q.setHint("Cari judul atau engine game…");
+        q.setSingleLine(true);
+        q.setText(animeQuery);
+        q.setSelection(q.getText().length());
+        q.setTextColor(def().text);
+        q.setHintTextColor(def().sub);
+        UiTheme.styleText(this, q, false, false);
+        q.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        q.setPadding(dp(20), dp(14), dp(20), dp(14));
+        q.setBackground(UiTheme.panel(this, false));
+        LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(-1, -2);
+        qlp.topMargin = dp(12);
+        page.addView(q, qlp);
+        LinearLayout results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(-1, -2);
+        rlp.topMargin = dp(14);
+        page.addView(results, rlp);
+        Runnable fill = () -> {
+            results.removeAllViews();
+            String needle = animeQuery.trim().toLowerCase(java.util.Locale.ROOT);
+            int found = 0;
+            for (int i = 0; i < games.size(); i++) {
+                GameStore.Game g = games.get(i);
+                if (!needle.isEmpty()
+                        && !g.title.toLowerCase(java.util.Locale.ROOT).contains(needle)
+                        && !g.engine.toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                    continue;
+                }
+                found++;
+                View card = animeGameCard(i, port ? dp(120) : dp(140));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        port ? -1 : Math.round(sw * 0.55f), -2);
+                if (found > 1) lp.topMargin = dp(12);
+                results.addView(card, lp);
+            }
+            if (found == 0) {
+                TextView empty = new TextView(this);
+                empty.setText("Tidak ada game yang cocok dengan \"" + animeQuery.trim()
+                        + "\". Coba kata lain, atau tambah game baru dari Beranda.");
+                empty.setTextColor(def().sub);
+                UiTheme.styleText(this, empty, false, false);
+                empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+                empty.setPadding(dp(6), dp(10), dp(6), dp(10));
+                results.addView(empty);
+            }
+        };
+        fill.run();
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s2, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s2, int a, int b, int c) {
+                animeQuery = s2.toString();
+                fill.run();
+            }
+            public void afterTextChanged(android.text.Editable e) { }
+        });
+        UiTheme.enter(this, page, 0);
+        showBackground(games.get(sel));
+    }
+
     /** Tema Anime ala UI Genshin: hero banner + artwork + pill menu + info. */
     private void buildAnime(int sw, int sh, String keepId) {
         int sel = 0;
@@ -623,9 +947,12 @@ public class LauncherActivity extends Activity {
         hero.setBackground(UiTheme.hero(this, port));
         int heroH = port ? dp(300) : Math.max(dp(230), Math.round(sh * 0.40f));
         ImageView art = coverView(g);
+        art.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         roundClip(art, dp(22));
+        int heroW = sw - dp(port ? 28 : 56);
+        int artW = Math.round(heroW * (port ? 0.44f : 0.34f));
         FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(
-                Math.round(sw * (port ? 0.52f : 0.40f)), -1, Gravity.END);
+                artW, -1, Gravity.END);
         hero.addView(art, alp);
         LinearLayout htext = new LinearLayout(this);
         htext.setOrientation(LinearLayout.VERTICAL);
@@ -650,7 +977,7 @@ public class LauncherActivity extends Activity {
         hengine.setPadding(0, dp(6), 0, 0);
         htext.addView(hengine);
         FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
-                Math.round(sw * (port ? 0.62f : 0.58f)), -1);
+                Math.max(dp(120), heroW - artW), -1);
         hero.addView(htext, hlp);
         hero.setOnClickListener(v -> play(g));
         hero.setOnLongClickListener(v -> {
@@ -705,15 +1032,8 @@ public class LauncherActivity extends Activity {
             card.setLayoutParams(alp2);
             card.setContentDescription(gg.title);
             card.setOnClickListener(v -> {
-                if (missing.contains(gg.id)) {
-                    showMissingDialog(gg);
-                } else if (idx == cur) {
-                    play(gg);
-                } else {
-                    getSharedPreferences("launcher", MODE_PRIVATE).edit()
-                            .putString("last", gg.id).apply();
-                    refresh();
-                }
+                if (idx == cur && !missing.contains(gg.id)) play(gg);
+                else selectGame(idx, true);
             });
             card.setOnLongClickListener(v -> {
                 showGameMenu(gg);
@@ -1123,8 +1443,8 @@ public class LauncherActivity extends Activity {
         bgImg.setAlpha(UiTheme.bgIconAlpha(this) / 100f);
         final String id = g.id;
         final int blur = UiTheme.bgIconBlur(this);
-        io.execute(() -> {
-            Bitmap b = GameCovers.load(this, id, 1280);
+        ioRun(() -> {
+            Bitmap b = GameCovers.load(this, id, 960);
             if (b != null && blur > 0) b = blurBitmap(b, blur);
             final Bitmap out = b;
             ui.post(() -> {
@@ -1137,6 +1457,14 @@ public class LauncherActivity extends Activity {
 
     /** Blur programatik: downscale + box blur berulang, aman semua API. */
     private static Bitmap blurBitmap(Bitmap src, int radius) {
+        try {
+            return blurBitmapInner(src, radius);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return src;
+        }
+    }
+
+    private static Bitmap blurBitmapInner(Bitmap src, int radius) {
         int scale = Math.max(2, radius / 2);
         int w = Math.max(8, src.getWidth() / scale);
         int h = Math.max(8, src.getHeight() / scale);
@@ -1593,7 +1921,7 @@ public class LauncherActivity extends Activity {
         if (req == REQ_BG) {
             if (res != RESULT_OK || data == null || data.getData() == null) return;
             final Uri uri = data.getData();
-            io.execute(() -> {
+            ioRun(() -> {
                 boolean ok = saveCustomBg(uri);
                 ui.post(() -> {
                     Toast.makeText(this, ok ? "Background custom disimpan"
@@ -1609,7 +1937,7 @@ public class LauncherActivity extends Activity {
         if (req == REQ_PHOTO) {
             if (res != RESULT_OK || data == null || data.getData() == null) return;
             final Uri uri = data.getData();
-            io.execute(() -> {
+            ioRun(() -> {
                 boolean ok = savePhoto(uri);
                 ui.post(() -> {
                     Toast.makeText(this, ok ? "Foto profil disimpan" : "Gagal membaca foto",
@@ -1631,7 +1959,7 @@ public class LauncherActivity extends Activity {
         } catch (RuntimeException ignored) {
         }
         Toast.makeText(this, "Memeriksa folder...", Toast.LENGTH_SHORT).show();
-        io.execute(() -> {
+        ioRun(() -> {
             SafGameSource s = SafGameSource.probe(this, tree);
             if (s == null) {
                 relinkId = null;

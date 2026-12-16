@@ -54,7 +54,7 @@ final class SvgBg {
             SvgBg svg = parse(in);
             CACHE.put(asset, svg);
             return svg;
-        } catch (Exception e) {
+        } catch (Exception | OutOfMemoryError e) {
             return null;
         }
     }
@@ -96,7 +96,7 @@ final class SvgBg {
                     el.rot = cur[2] + own[2];
                     el.sx = cur[3] * own[3];
                     el.sy = cur[4] * own[4];
-                    svg.els.add(el);
+                    if (svg.els.size() < 4000) svg.els.add(el);
                     if ("text".equals(tag)) {
                         StringBuilder sb = new StringBuilder();
                         int e2;
@@ -173,7 +173,15 @@ final class SvgBg {
     }
 
     void draw(Canvas cv, Rect b) {
-        if (b.width() <= 0 || b.height() <= 0) return;
+        if (b.width() <= 0 || b.height() <= 0 || vbW <= 0 || vbH <= 0) return;
+        try {
+            drawInner(cv, b);
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            // SVG rusak tidak boleh mematikan launcher
+        }
+    }
+
+    private void drawInner(Canvas cv, Rect b) {
         float scale = Math.max(b.width() / vbW, b.height() / vbH); // slice
         cv.save();
         cv.clipRect(b);
@@ -200,14 +208,14 @@ final class SvgBg {
             if (!"none".equals(fill)) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(color(fill, Color.BLACK));
-                paint.setAlpha(Math.round(255 * fillOp * op));
+                paint.setAlpha(alpha255(fillOp * op));
                 cv.drawPath(path, paint);
             }
             if (stroke != null && !"none".equals(stroke)) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(f(el.at, "stroke-width", 1f));
                 paint.setColor(color(stroke, Color.BLACK));
-                paint.setAlpha(Math.round(255 * strokeOp * op));
+                paint.setAlpha(alpha255(strokeOp * op));
                 cv.drawPath(path, paint);
             }
         } else if ("text".equals(el.tag)) {
@@ -230,18 +238,23 @@ final class SvgBg {
             if (!"none".equals(fill)) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(color(fill, Color.BLACK));
-                paint.setAlpha(Math.round(255 * fillOp * op));
+                paint.setAlpha(alpha255(fillOp * op));
                 cv.drawText(el.text, x, y, paint);
             }
             if (stroke != null && !"none".equals(stroke)) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(f(el.at, "stroke-width", 1f));
                 paint.setColor(color(stroke, Color.BLACK));
-                paint.setAlpha(Math.round(255 * strokeOp * op));
+                paint.setAlpha(alpha255(strokeOp * op));
                 cv.drawText(el.text, x, y, paint);
             }
         }
         cv.restore();
+    }
+
+    private static int alpha255(float v) {
+        if (Float.isNaN(v)) return 255;
+        return Math.max(0, Math.min(255, Math.round(255 * v)));
     }
 
     private Path shape(El el) {
