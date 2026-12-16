@@ -51,11 +51,11 @@ final class UiTheme {
     }
 
     static final int ARENA = 0, GLASS = 1, WIN10 = 2, BRUTAL = 3, CYBER = 4,
-            PERSONA = 5, FUN = 6, MANGA = 7, WIN95 = 8;
+            COMIC = 5, FUN = 6, MANGA = 7, WIN95 = 8;
 
     static final String[] THEME_NAMES = {
             "Arena", "Liquid Glass", "Flat Windows 10", "Neo Brutalism",
-            "Cyberpunk Glitch", "Persona 5", "Fun", "Anime", "Windows 95"};
+            "Cyberpunk Glitch", "Comic", "Fun", "Anime", "Windows 95"};
     static final String[] LIST_NAMES = {"Slide", "Daftar ke bawah", "Tabel (PPSSPP)"};
     static final String[] PLUS_NAMES = {"Slide paling awal", "Di samping setting"};
     static final String[] PAD_NAMES = {"Sederhana", "Modern flat", "Flat transparan", "Ala MOBA"};
@@ -207,20 +207,22 @@ final class UiTheme {
                 return new Def(Color.rgb(28, 28, 30), Color.rgb(44, 44, 47),
                         Color.rgb(74, 74, 78), Color.WHITE, Color.rgb(196, 196, 202),
                         Color.rgb(0, 120, 215), true, false, true);
-            case BRUTAL:
-                return new Def(Color.rgb(255, 241, 205), Color.WHITE, Color.BLACK,
-                        Color.BLACK, Color.rgb(66, 66, 66), Color.rgb(255, 90, 120),
+            case BRUTAL: // neo-brutalism NFT: lime terang, kartu putih
+                // outline hitam tebal membulat, doodle bintang/hati
+                return new Def(Color.rgb(200, 243, 29), Color.WHITE, Color.BLACK,
+                        Color.BLACK, Color.rgb(66, 66, 66), Color.rgb(200, 243, 29),
                         false, true, true);
             case CYBER:
                 return new Def(Color.rgb(6, 6, 20), Color.argb(225, 12, 14, 38),
                         Color.rgb(0, 240, 255), Color.rgb(232, 252, 255),
                         Color.rgb(255, 90, 220), Color.rgb(0, 240, 255),
                         true, true, true);
-            case PERSONA:
-                return new Def(Color.rgb(16, 16, 18), Color.rgb(246, 244, 240),
-                        Color.rgb(20, 20, 20), Color.rgb(18, 18, 20),
-                        Color.rgb(74, 74, 80), Color.rgb(224, 0, 42),
-                        true, true, true);
+            case COMIC: // kertas komik putih/krem, panel putih bingkai hitam,
+                // sedikit bayangan hitam offset, aksen pop magenta
+                return new Def(Color.rgb(255, 250, 238), Color.WHITE,
+                        Color.rgb(9, 9, 13), Color.rgb(14, 14, 18),
+                        Color.rgb(72, 58, 82), Color.rgb(255, 15, 143),
+                        false, true, true);
             case FUN:
                 return new Def(Color.rgb(255, 233, 246), Color.WHITE,
                         Color.rgb(255, 170, 215), Color.rgb(72, 40, 92),
@@ -352,6 +354,10 @@ final class UiTheme {
                 return onAccent(accent(c));
             case WIN95:
                 return Color.BLACK;
+            case BRUTAL:
+                return Color.BLACK; // tombol lime outline hitam, teks hitam
+            case COMIC:
+                return Color.rgb(9, 9, 13); // tombol kuning miring, teks hitam
             case MANGA:
                 return readable(Color.WHITE, primaryFill(c));
             default:
@@ -385,7 +391,7 @@ final class UiTheme {
                 return Typeface.create("sans-serif-black", style);
             case CYBER:
                 return Typeface.create(Typeface.MONOSPACE, style);
-            case PERSONA: // condensed miring berani
+            case COMIC: // condensed miring berani
                 return Typeface.create("sans-serif-condensed",
                         bold ? Typeface.BOLD_ITALIC : Typeface.ITALIC);
             case FUN: // santai membulat
@@ -404,10 +410,10 @@ final class UiTheme {
     static void styleText(Context c, TextView t, boolean bold, boolean shout) {
         t.setTypeface(typeface(c, bold));
         int th = theme(c);
-        if (shout && (th == BRUTAL || th == CYBER || th == PERSONA)) {
+        if (shout && (th == BRUTAL || th == CYBER || th == COMIC)) {
             t.setAllCaps(true);
         }
-        if (th == PERSONA) {
+        if (th == COMIC) {
             t.setLetterSpacing(0.02f);
             t.getPaint().setTextSkewX(-0.16f);
         }
@@ -473,11 +479,12 @@ final class UiTheme {
                                             .setDuration(45).start()).start();
                         });
                 break;
-            case PERSONA: // sapuan diagonal tajam
+            case COMIC: // pop miring: masuk diagonal + overshoot kecil
                 v.setAlpha(0f); v.setTranslationX(port ? 0 : 90 * d); v.setTranslationY(port ? 110 * d : 26 * d);
-                v.setRotation(2.5f);
-                a.alpha(1f).translationX(0f).translationY(0f).rotation(0f).setDuration(300)
-                        .setInterpolator(new DecelerateInterpolator(2f));
+                v.setRotation(port ? -3f : 2.5f); v.setScaleX(0.94f); v.setScaleY(0.94f);
+                a.alpha(1f).translationX(0f).translationY(0f).rotation(0f)
+                        .scaleX(1f).scaleY(1f).setDuration(320)
+                        .setInterpolator(new OvershootInterpolator(1.35f));
                 break;
             case FUN: // memantul
                 v.setAlpha(0f); v.setTranslationY(42 * d);
@@ -584,10 +591,39 @@ final class UiTheme {
     /** Latar hero banner tema Anime (SVG gradasi biru malam). */
     static Drawable hero(final Context c, final boolean portrait) {
         return new Drawable() {
-            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG
+                    | Paint.FILTER_BITMAP_FLAG);
+            private Bitmap cache;
+            private int cw, ch;
             @Override public void draw(Canvas cv) {
               try {
                 Rect b = getBounds();
+                if (b.width() <= 0 || b.height() <= 0) return;
+                // hero utuh (SVG + ornamen) di-cache bitmap per ukuran
+                if (cache == null || cache.isRecycled()
+                        || cw != b.width() || ch != b.height()) {
+                    float s = Math.min(1f, 1920f / Math.max(b.width(), b.height()));
+                    cw = b.width();
+                    ch = b.height();
+                    cache = Bitmap.createBitmap(Math.max(1, Math.round(cw * s)),
+                            Math.max(1, Math.round(ch * s)), Bitmap.Config.ARGB_8888);
+                    Canvas bc = new Canvas(cache);
+                    bc.scale(s, s);
+                    drawHero(bc, new Rect(0, 0, cw, ch));
+                }
+                cv.drawBitmap(cache, null, b, paint);
+              } catch (RuntimeException | OutOfMemoryError e) {
+                try {
+                    paint.setShader(null);
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setColor(Color.rgb(23, 52, 120));
+                    cv.drawRect(getBounds(), paint);
+                } catch (RuntimeException ignored) {
+                }
+              }
+            }
+            private void drawHero(Canvas cv, Rect b) {
+              try {
                 float r = dp(c, 22);
                 Path clip = new Path();
                 clip.addRoundRect(new RectF(b), r, r, Path.Direction.CW);
@@ -611,7 +647,7 @@ final class UiTheme {
                     paint.setShader(null);
                     paint.setStyle(Paint.Style.FILL);
                     paint.setColor(Color.rgb(23, 52, 120));
-                    cv.drawRect(getBounds(), paint);
+                    cv.drawRect(b, paint);
                 } catch (RuntimeException ignored) {
                 }
               }
@@ -825,7 +861,7 @@ final class UiTheme {
                 case WIN10: drawWin10(canvas, b, d, acc, primary); break;
                 case BRUTAL: drawBrutal(canvas, b, d, acc, primary); break;
                 case CYBER: drawCyber(canvas, b, d, acc, primary); break;
-                case PERSONA: drawPersona(canvas, b, d, acc, primary); break;
+                case COMIC: drawComic(canvas, b, d, acc, primary); break;
                 case FUN: drawFun(canvas, b, d, acc, primary); break;
                 case MANGA: drawManga(canvas, b, d, acc, primary); break;
                 case WIN95: drawWin95(canvas, b, d, acc, primary); break;
@@ -966,105 +1002,123 @@ final class UiTheme {
             cv.drawRect(b.left, b.bottom - dp(3), b.right, b.bottom, paint);
         }
 
+        // Neo Brutalism ala aplikasi NFT: kartu putih membulat outline
+        // hitam tebal, bayangan offset hitam keras, tombol lime (aksen
+        // user menggantikan lime bila dipilih).
         private void drawBrutal(Canvas cv, Rect b, Def d, int acc, boolean primary) {
-            float off = dp(6);
-            Rect inner = new Rect(b.left, b.top, b.right - (int) off, b.bottom - (int) off);
+            float off = dp(5);
+            float r = Math.min(dp(20), b.height() / 2.4f);
+            RectF inner = new RectF(b.left + dp(1.5f), b.top + dp(1.5f),
+                    b.right - off - dp(1.5f), b.bottom - off - dp(1.5f));
             Path p = new Path();
-            p.addRect(new RectF(inner), Path.Direction.CW);
-            // bayangan keras offset, tanpa blur
+            p.addRoundRect(inner, r, r, Path.Direction.CW);
+            // bayangan keras offset hitam, tanpa blur
+            cv.save();
+            cv.translate(off, off);
             paint.setStyle(Paint.Style.FILL);
+            paint.setShader(null);
             paint.setColor(Color.BLACK);
-            cv.drawRect(inner.left + off, inner.top + off, inner.right + off,
-                    inner.bottom + off, paint);
+            cv.drawPath(p, paint);
+            cv.restore();
             if (primary) fill(cv, p, acc, acc);
-            else if (kind == KIND_BRAND) fill(cv, p, Color.rgb(255, 216, 102), Color.rgb(255, 216, 102));
+            else if (kind == KIND_BRAND) fill(cv, p, acc, acc);
             else fill(cv, p, Color.WHITE, Color.WHITE);
-            stroke(cv, p, Color.BLACK, 3.2f);
-            if (!primary) {
-                // stiker miring di pojok kanan atas
-                cv.save();
-                cv.translate(inner.right - dp(16), inner.top + dp(2));
-                cv.rotate(18);
+            stroke(cv, p, Color.BLACK, 3f);
+            if (!primary && kind != KIND_BRAND && b.height() > dp(90)) {
+                // doodle sparkle kecil di pojok kanan atas kartu besar
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(acc);
-                cv.drawRect(-dp(16), -dp(5), dp(16), dp(5), paint);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(Math.max(1, dp(1.6f)));
                 paint.setColor(Color.BLACK);
-                cv.drawRect(-dp(16), -dp(5), dp(16), dp(5), paint);
-                cv.restore();
+                cv.drawPath(star(inner.right - dp(22), inner.top + dp(22), dp(10), 4), paint);
+                paint.setColor(acc);
+                cv.drawCircle(inner.right - dp(48), inner.top + dp(20), dp(6), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1, dp(1.8f)));
+                paint.setColor(Color.BLACK);
+                cv.drawCircle(inner.right - dp(48), inner.top + dp(20), dp(6), paint);
             }
         }
 
+        // Cyberpunk Glitch sederhana: panel gelap sudut potong,
+        // bingkai neon aksen user, scanline halus. Tanpa ornamen HUD.
         private void drawCyber(Canvas cv, Rect b, Def d, int acc, boolean primary) {
-            float cut = Math.min(dp(18), b.height() * 0.3f);
+            float cut = Math.min(dp(18), b.height() * 0.30f);
             Path p = clipped(b, cut);
-            // offset RGB glitch
             cv.save();
-            cv.translate(dp(2.5f), 0);
-            stroke(cv, p, Color.argb(170, 255, 0, 200), 1.4f);
-            cv.restore();
-            cv.save();
-            cv.translate(-dp(2.5f), 0);
-            stroke(cv, p, withAlpha(acc, 190), 1.4f);
+            cv.translate(dp(2.5f), dp(2.5f));
+            stroke(cv, p, withAlpha(Color.rgb(255, 0, 200), 150), 1.4f);
             cv.restore();
             if (primary) {
-                fill(cv, p, withAlpha(acc, 235), withAlpha(darken(acc, 0.75f), 235));
+                fill(cv, p, lighten(acc, 1.08f), darken(acc, 0.88f));
             } else {
-                fill(cv, p, Color.argb(232, 14, 16, 44), Color.argb(232, 8, 8, 28));
+                fill(cv, p, Color.argb(238, 13, 14, 38), Color.argb(238, 6, 6, 20));
             }
-            cv.save();
-            cv.clipPath(p);
-            // scanline
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.argb(26, 0, 0, 0));
-            for (float y = b.top; y < b.bottom; y += dp(5)) {
-                cv.drawRect(b.left, y, b.right, y + dp(2), paint);
+            if (!primary) {
+                cv.save();
+                cv.clipPath(p);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.argb(20, 0, 229, 255));
+                for (float y = b.top; y < b.bottom; y += dp(6)) {
+                    cv.drawRect(b.left, y, b.right, y + dp(1.6f), paint);
+                }
+                cv.restore();
             }
-            cv.restore();
-            stroke(cv, p, acc, 1.6f);
-            // tick sudut
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(2, dp(2.4f)));
-            paint.setColor(Color.rgb(255, 0, 200));
-            cv.drawLine(b.left + cut, b.top + dp(2), b.left + cut + dp(22), b.top + dp(2), paint);
-            cv.drawLine(b.right - cut - dp(22), b.bottom - dp(2), b.right - cut, b.bottom - dp(2), paint);
+            stroke(cv, p, acc, 1.8f);
         }
 
-        private void drawPersona(Canvas cv, Rect b, Def d, int acc, boolean primary) {
-            float slant = Math.min(dp(34), b.height() * 0.5f);
+        // Comic pop: panel miring tajam bingkai hitam tebal, bayangan
+        // aksen + hitam offset, halftone cyan/magenta, bintang sparkle.
+        // Tombol utama kuning miring teks hitam; brand hitam label pop.
+        private void drawComic(Canvas cv, Rect b, Def d, int acc, boolean primary) {
+            float slant = Math.min(dp(38), b.height() * 0.52f);
             Path p = diagonalCut(b, slant);
-            // lapisan bayangan merah + hitam offset diagonal
+            // sedikit hover/bayangan hitam offset ala kertas komik
             cv.save();
-            cv.translate(dp(7), dp(7));
+            cv.translate(dp(5), dp(5));
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.BLACK);
+            paint.setShader(null);
+            paint.setColor(Color.rgb(9, 9, 13));
             cv.drawPath(p, paint);
             cv.restore();
-            cv.save();
-            cv.translate(dp(3.5f), dp(3.5f));
-            paint.setColor(acc);
-            cv.drawPath(p, paint);
-            cv.restore();
-            if (primary) fill(cv, p, acc, darken(acc, 0.82f));
-            else if (kind == KIND_BRAND) fill(cv, p, Color.rgb(18, 18, 20), Color.rgb(18, 18, 20));
-            else fill(cv, p, Color.rgb(250, 248, 244), Color.rgb(238, 236, 232));
-            stroke(cv, p, Color.BLACK, 2.2f);
-            // halftone di pojok kanan bawah
+            if (primary) fill(cv, p, Color.rgb(255, 230, 0), Color.rgb(255, 205, 0));
+            else fill(cv, p, Color.WHITE, Color.rgb(255, 250, 238));
             cv.save();
             cv.clipPath(p);
+            // strip label aksen di tepi atas panel besar
+            if (!primary && kind != KIND_BRAND && b.height() > dp(90)) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(acc);
+                Path strip = new Path();
+                strip.moveTo(b.left, b.top);
+                strip.lineTo(b.right, b.top);
+                strip.lineTo(b.right - slant * 0.35f, b.top + dp(14));
+                strip.lineTo(b.left + slant * 0.35f, b.top + dp(14));
+                strip.close();
+                cv.drawPath(strip, paint);
+            }
+            // halftone pojok kanan bawah + kiri atas
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(withAlpha(primary ? Color.WHITE : acc, 90));
-            float step = dp(9);
-            for (float y = b.bottom - dp(34); y < b.bottom; y += step) {
-                for (float x = b.right - dp(90); x < b.right; x += step) {
-                    cv.drawCircle(x, y, dp(1.8f), paint);
+            float step = dp(10);
+            paint.setColor(withAlpha(Color.rgb(0, 190, 220), primary ? 90 : 120));
+            for (float y = b.bottom - dp(42); y < b.bottom; y += step) {
+                for (float x = b.right - dp(110); x < b.right; x += step) {
+                    cv.drawCircle(x, y, dp(2.1f), paint);
                 }
             }
-            // bintang percikan kiri atas
-            paint.setColor(primary ? Color.WHITE : acc);
-            cv.drawPath(star(b.left + slant + dp(14), b.top + dp(14), dp(8), 4), paint);
+            paint.setColor(withAlpha(acc, 110));
+            for (float y = b.top + dp(8); y < b.top + dp(40); y += step) {
+                for (float x = b.left + slant; x < b.left + slant + dp(80); x += step) {
+                    cv.drawCircle(x, y, dp(1.9f), paint);
+                }
+            }
+            // sparkle bintang empat
+            paint.setColor(primary ? Color.rgb(255, 15, 143) : Color.rgb(255, 205, 0));
+            cv.drawPath(star(b.left + slant + dp(16), b.top + dp(17), dp(9), 4), paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1, dp(1.5f)));
+            paint.setColor(Color.rgb(9, 9, 13));
+            cv.drawPath(star(b.left + slant + dp(16), b.top + dp(17), dp(9), 4), paint);
             cv.restore();
+            stroke(cv, p, Color.rgb(9, 9, 13), 3f);
         }
 
         private void drawFun(Canvas cv, Rect b, Def d, int acc, boolean primary) {
@@ -1224,7 +1278,7 @@ final class UiTheme {
                 case WIN10: bgWin10(cv, b, d, acc); break;
                 case BRUTAL: bgBrutal(cv, b, d, acc); break;
                 case CYBER: bgCyber(cv, b, d, acc); break;
-                case PERSONA: bgPersona(cv, b, d, acc); break;
+                case COMIC: bgComic(cv, b, d, acc); break;
                 case FUN: bgFun(cv, b, d, acc); break;
                 case MANGA: bgManga(cv, b, d, acc); break;
                 case WIN95: bgWin95(cv, b, d, acc); break;
@@ -1355,45 +1409,27 @@ final class UiTheme {
         }
 
         private void bgBrutal(Canvas cv, Rect b, Def d, int acc) {
-            gradient(cv, b, Color.rgb(255, 244, 214), Color.rgb(255, 236, 196));
-            // halftone dots
-            paint.setColor(withAlpha(Color.BLACK, 36));
-            float step = dp(22);
-            for (float y = step / 2; y < b.height(); y += step) {
-                for (float x = step / 2; x < b.width(); x += step) {
+            // Latar SVG neo-brutalism (assets/brutal-bg-*.svg): lime
+            // terang + doodle bintang/hati/coreta, di-cache bitmap.
+            SvgBg svg = SvgBg.load(ctx, port(b)
+                    ? "brutal-bg-portrait.svg" : "brutal-bg-landscape.svg");
+            if (svg != null) {
+                svg.draw(cv, b);
+                return;
+            }
+            // Fallback bila asset gagal: lime + doodle programatik.
+            gradient(cv, b, Color.rgb(205, 246, 45), Color.rgb(190, 235, 10));
+            paint.setColor(Color.argb(40, 0, 0, 0));
+            float step = dp(24);
+            for (float y = step / 2; y < b.height() * 0.4f; y += step) {
+                for (float x = step / 2; x < b.width() * 0.4f; x += step) {
                     cv.drawCircle(x, y, dp(2.4f), paint);
                 }
             }
-            // blok warna berani berbingkai hitam
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(acc);
-            cv.save();
-            cv.translate(b.width() * (port(b) ? 0.78f : 0.88f), b.height() * (port(b) ? 0.10f : 0.16f));
-            cv.rotate(14);
-            cv.drawRect(-dp(70), -dp(26), dp(70), dp(26), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(3.4f));
-            paint.setColor(Color.BLACK);
-            cv.drawRect(-dp(70), -dp(26), dp(70), dp(26), paint);
-            cv.restore();
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.rgb(255, 216, 102));
-            cv.drawCircle(b.width() * 0.07f, b.height() * 0.86f, dp(52), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(3.4f));
-            paint.setColor(Color.BLACK);
-            cv.drawCircle(b.width() * 0.07f, b.height() * 0.86f, dp(52), paint);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(Color.rgb(120, 220, 255));
-            Path tri = new Path();
-            tri.moveTo(b.width() * 0.06f, b.height() * 0.1f);
-            tri.lineTo(b.width() * 0.06f + dp(74), b.height() * 0.1f + dp(30));
-            tri.lineTo(b.width() * 0.06f, b.height() * 0.1f + dp(64));
-            tri.close();
-            cv.drawPath(tri, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(Color.BLACK);
-            cv.drawPath(tri, paint);
+            stickerStar(cv, b.width() * 0.08f, b.height() * 0.14f, dp(26), Color.WHITE);
+            heart(cv, b.width() * 0.92f, b.height() * 0.16f, dp(30), Color.WHITE);
+            stickerStar(cv, b.width() * 0.9f, b.height() * 0.86f, dp(22), acc);
+            heart(cv, b.width() * 0.1f, b.height() * 0.84f, dp(22), Color.WHITE);
         }
 
         private void bgCyber(Canvas cv, Rect b, Def d, int acc) {
@@ -1432,41 +1468,45 @@ final class UiTheme {
             blob(cv, b.width() * 0.5f, horizon, b.width() * 0.4f, acc, 52);
         }
 
-        private void bgPersona(Canvas cv, Rect b, Def d, int acc) {
-            gradient(cv, b, Color.rgb(24, 20, 24), Color.rgb(10, 10, 12));
-            // sabetan diagonal merah besar
-            Path slash = new Path();
-            float sx1 = port(b) ? 0.58f : 0.52f, sx2 = port(b) ? 1.02f : 0.94f;
-            float sx3 = port(b) ? 0.42f : 0.5f, sx4 = port(b) ? 0.02f : 0.12f;
-            slash.moveTo(b.width() * sx1, b.top);
-            slash.lineTo(b.width() * sx2, b.top);
-            slash.lineTo(b.width() * sx3, b.bottom);
-            slash.lineTo(b.width() * sx4, b.bottom);
-            slash.close();
-            paint.setColor(withAlpha(acc, 235));
-            cv.drawPath(slash, paint);
-            Path slash2 = new Path();
-            slash2.moveTo(b.width() * 0.97f, b.top);
-            slash2.lineTo(b.width(), b.top);
-            slash2.lineTo(b.width() * 0.62f, b.bottom);
-            slash2.lineTo(b.width() * 0.55f, b.bottom);
-            slash2.close();
-            paint.setColor(Color.rgb(246, 244, 240));
-            cv.drawPath(slash2, paint);
-            // halftone di area gelap kiri
-            paint.setColor(withAlpha(Color.WHITE, 56));
-            float step = dp(16);
-            for (float y = step / 2; y < b.height(); y += step) {
-                for (float x = step / 2; x < b.width() * 0.4f; x += step) {
-                    cv.drawCircle(x, y, dp(2), paint);
+        private void bgComic(Canvas cv, Rect b, Def d, int acc) {
+            // Latar SVG pop (assets/comic-bg-*.svg) di-cache bitmap
+            // oleh SvgBg; aksen user tampil di panel/badge/tombol.
+            SvgBg svg = SvgBg.load(ctx, port(b)
+                    ? "comic-bg-portrait.svg" : "comic-bg-landscape.svg");
+            if (svg != null) {
+                svg.draw(cv, b);
+                return;
+            }
+            // Fallback bila asset gagal: kertas putih + blok pop miring.
+            gradient(cv, b, Color.rgb(255, 252, 244), Color.rgb(255, 244, 224));
+            Path wedge = new Path();
+            wedge.moveTo(b.width() * 0.55f, b.top);
+            wedge.lineTo(b.right, b.top);
+            wedge.lineTo(b.right, b.height() * 0.55f);
+            wedge.lineTo(b.width() * 0.35f, b.bottom);
+            wedge.close();
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.rgb(0, 229, 255));
+            cv.drawPath(wedge, paint);
+            Path wedge2 = new Path();
+            wedge2.moveTo(b.left, b.height() * 0.72f);
+            wedge2.lineTo(b.width() * 0.62f, b.height() * 0.58f);
+            wedge2.lineTo(b.right, b.bottom);
+            wedge2.lineTo(b.left, b.bottom);
+            wedge2.close();
+            paint.setColor(Color.rgb(255, 230, 0));
+            cv.drawPath(wedge2, paint);
+            paint.setColor(Color.argb(90, 9, 9, 13));
+            float step = dp(20);
+            for (float y = step / 2; y < b.height() * 0.4f; y += step) {
+                for (float x = step / 2; x < b.width() * 0.45f; x += step) {
+                    cv.drawCircle(x, y, dp(2.6f), paint);
                 }
             }
-            // bintang putih
-            paint.setColor(Color.WHITE);
-            cv.drawPath(star(b.width() * 0.14f, b.height() * 0.24f, dp(20), 4), paint);
-            cv.drawPath(star(b.width() * 0.9f, b.height() * 0.82f, dp(14), 4), paint);
+            paint.setColor(Color.rgb(255, 205, 0));
+            cv.drawPath(star(b.width() * 0.82f, b.height() * 0.2f, dp(22), 4), paint);
             paint.setColor(acc);
-            cv.drawPath(star(b.width() * 0.82f, b.height() * 0.18f, dp(11), 4), paint);
+            cv.drawPath(star(b.width() * 0.16f, b.height() * 0.82f, dp(16), 4), paint);
         }
 
         private void bgFun(Canvas cv, Rect b, Def d, int acc) {
@@ -1632,6 +1672,7 @@ final class UiTheme {
         private final boolean bold, shout;
         private boolean center = true;
         private boolean ornament;
+        private boolean graffiti;
         private int maxLines = 2;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private java.util.List<String> lines = new java.util.ArrayList<>();
@@ -1653,7 +1694,7 @@ final class UiTheme {
             paint.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
                     sp, c.getResources().getDisplayMetrics()));
             int th = theme(c);
-            if (th == PERSONA) paint.setTextSkewX(-0.22f);
+            if (th == COMIC) paint.setTextSkewX(-0.22f);
             else if (th == ARENA) paint.setTextSkewX(-0.12f);
             else if (th == MANGA) paint.setTextSkewX(-0.04f);
             if (th == CYBER || th == BRUTAL) paint.setLetterSpacing(0.06f);
@@ -1681,6 +1722,14 @@ final class UiTheme {
             invalidate();
         }
 
+        /** Judul grafiti: miring tajam, outline hitam tebal, bayangan neon. */
+        void setGraffiti(boolean v) {
+            graffiti = v;
+            if (v) paint.setTextSkewX(-0.34f);
+            requestLayout();
+            invalidate();
+        }
+
         void setOrnament(boolean v) {
             ornament = v;
             requestLayout();
@@ -1694,7 +1743,7 @@ final class UiTheme {
 
         private String label() {
             int th = theme(getContext());
-            return (shout && (th == BRUTAL || th == CYBER || th == PERSONA))
+            return (shout && (th == BRUTAL || th == CYBER || th == COMIC))
                     ? text.toUpperCase() : text;
         }
 
@@ -1770,7 +1819,26 @@ final class UiTheme {
             for (String line : lines) {
                 float tw = paint.measureText(line);
                 float x = center ? (getWidth() - tw) / 2f : getPaddingLeft();
-                drawStyled(cv, line, x, y, th, acc);
+                if (graffiti) {
+                    cv.save();
+                    cv.rotate(-3.5f, x, y);
+                    drawStyled(cv, line, x, y, th, acc);
+                    // coretan garis bawah grafiti
+                    paint.setStyle(Paint.Style.FILL);
+                    paint.setShader(null);
+                    paint.setColor(Color.rgb(255, 15, 143));
+                    float uy = y + dp(c, 5);
+                    Path slash = new Path();
+                    slash.moveTo(x, uy);
+                    slash.lineTo(x + tw * 0.92f, uy - dp(c, 4));
+                    slash.lineTo(x + tw, uy + dp(c, 3));
+                    slash.lineTo(x + dp(c, 8), uy + dp(c, 7));
+                    slash.close();
+                    cv.drawPath(slash, paint);
+                    cv.restore();
+                } else {
+                    drawStyled(cv, line, x, y, th, acc);
+                }
                 y += lh;
             }
             if (ornament && th == MANGA) {
@@ -1802,9 +1870,11 @@ final class UiTheme {
                     paint.setColor(withAlpha(acc, 170));
                     cv.drawText(line, x - 2.4f * u, y, paint);
                     break;
-                case PERSONA:
+                case COMIC:
+                    paint.setColor(Color.rgb(0, 229, 255));
+                    cv.drawText(line, x + 3.2f * u, y + 1.2f * u, paint);
                     paint.setColor(acc);
-                    cv.drawText(line, x + 3 * u, y + 3 * u, paint);
+                    cv.drawText(line, x - 2.2f * u, y + 3 * u, paint);
                     break;
                 case BRUTAL:
                     paint.setColor(Color.BLACK);
@@ -1826,11 +1896,11 @@ final class UiTheme {
                     break;
             }
             // outline
-            if (th == PERSONA || th == BRUTAL || th == FUN
+            if (th == COMIC || th == BRUTAL || th == FUN
                     || (th == MANGA && lum(color) > 150)) {
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeJoin(Paint.Join.ROUND);
-                paint.setStrokeWidth(Math.max(1, sp * 0.09f * u));
+                paint.setStrokeWidth(Math.max(1, sp * (graffiti ? 0.16f : 0.09f) * u));
                 paint.setColor(th == FUN ? Color.WHITE
                         : th == MANGA ? Color.argb(170, 16, 36, 84) : Color.BLACK);
                 cv.drawText(line, x, y, paint);
@@ -1874,6 +1944,7 @@ final class UiTheme {
             textPaint.setTypeface(typeface(c, true));
             textPaint.setTextSize(UiTheme.dp(c, 14 * scale));
             if (theme(c) == CYBER || theme(c) == BRUTAL) textPaint.setLetterSpacing(0.05f);
+            if (theme(c) == COMIC) textPaint.setTextSkewX(-0.18f);
         }
 
         private float dp(float v) {
@@ -1919,9 +1990,9 @@ final class UiTheme {
                     plateText = Color.WHITE;
                     plateEdge = acc;
                     break;
-                case BRUTAL:
-                    plateTop = plateBot = acc;
-                    plateText = onAccent(acc);
+                case BRUTAL: // pita putih outline hitam, emblem lime
+                    plateTop = plateBot = Color.WHITE;
+                    plateText = Color.BLACK;
                     plateEdge = Color.BLACK;
                     break;
                 case CYBER:
@@ -1930,11 +2001,11 @@ final class UiTheme {
                     plateText = Color.rgb(232, 252, 255);
                     plateEdge = acc;
                     break;
-                case PERSONA:
-                    plateTop = Color.rgb(22, 22, 24);
-                    plateBot = Color.rgb(12, 12, 14);
-                    plateText = Color.WHITE;
-                    plateEdge = acc;
+                case COMIC: // label kuning miring bingkai hitam
+                    plateTop = Color.rgb(255, 230, 0);
+                    plateBot = Color.rgb(255, 205, 0);
+                    plateText = Color.rgb(9, 9, 13);
+                    plateEdge = Color.rgb(9, 9, 13);
                     break;
                 case FUN:
                     plateTop = Color.WHITE;
@@ -1980,12 +2051,12 @@ final class UiTheme {
                 plate.lineTo(plateL, plateB);
                 plate.close();
             }
-            if (th == BRUTAL || th == PERSONA) {
+            if (th == BRUTAL || th == COMIC) {
                 cv.save();
                 cv.translate(dp(3 * scale), dp(3 * scale));
                 paint.setStyle(Paint.Style.FILL);
                 paint.setShader(null);
-                paint.setColor(th == PERSONA ? acc : Color.BLACK);
+                paint.setColor(Color.BLACK);
                 cv.drawPath(plate, paint);
                 cv.restore();
             } else if (th == ARENA || th == GLASS || th == FUN || th == MANGA) {
@@ -2044,9 +2115,9 @@ final class UiTheme {
             if (th == WIN95) {
                 paint.setShader(null);
                 paint.setColor(Color.rgb(192, 192, 192));
-            } else if (th == PERSONA) {
+            } else if (th == COMIC) {
                 paint.setShader(null);
-                paint.setColor(Color.rgb(22, 22, 24));
+                paint.setColor(Color.rgb(9, 9, 13));
             } else if (th == ARENA) {
                 paint.setShader(new LinearGradient(0, cy - emblemR, 0, cy + emblemR,
                         Color.WHITE, Color.rgb(205, 218, 236), Shader.TileMode.CLAMP));
@@ -2100,9 +2171,13 @@ final class UiTheme {
             paint.setShader(null);
             float oy = top - dp(1 * scale);
             switch (th) {
-                case PERSONA:
-                    paint.setColor(acc);
-                    cv.drawPath(star(cx, oy + dp(3 * scale), dp(7 * scale), 4), paint);
+                case COMIC:
+                    paint.setColor(Color.rgb(0, 229, 255));
+                    cv.drawPath(star(cx, oy + dp(3 * scale), dp(8 * scale), 4), paint);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setStrokeWidth(Math.max(1, dp(1.3f * scale)));
+                    paint.setColor(Color.rgb(9, 9, 13));
+                    cv.drawPath(star(cx, oy + dp(3 * scale), dp(8 * scale), 4), paint);
                     break;
                 case MANGA:
                     break; // bersih tanpa ornamen
@@ -2150,7 +2225,7 @@ final class UiTheme {
 
             // nickname di pita
             textPaint.setColor(plateText);
-            String label = (th == BRUTAL || th == CYBER || th == PERSONA)
+            String label = (th == BRUTAL || th == CYBER || th == COMIC)
                     ? name.toUpperCase() : name;
             float tx = cx + emblemR + dp(10 * scale);
             float ty = cy - (textPaint.descent() + textPaint.ascent()) / 2f;
@@ -2159,11 +2234,11 @@ final class UiTheme {
                 cv.drawText(label, tx + dp(1.6f * scale), ty, textPaint);
                 textPaint.setColor(plateText);
             }
-            if (th == PERSONA || th == BRUTAL) {
+            if (th == COMIC || th == BRUTAL) {
                 textPaint.setStyle(Paint.Style.STROKE);
                 textPaint.setStrokeJoin(Paint.Join.ROUND);
                 textPaint.setStrokeWidth(Math.max(1, dp(2.4f * scale)));
-                textPaint.setColor(th == PERSONA ? acc : Color.BLACK);
+                textPaint.setColor(th == COMIC ? Color.rgb(0, 190, 220) : Color.BLACK);
                 cv.drawText(label, tx + dp(1.4f * scale), ty + dp(1.4f * scale), textPaint);
                 textPaint.setStyle(Paint.Style.FILL);
                 textPaint.setColor(plateText);
@@ -2226,7 +2301,8 @@ final class UiTheme {
             Button btn = (Button) v;
             btn.setBackground(panel(c, true));
             int tc = textColorPref(c);
-            int primaryBg = theme(c) == ARENA ? Color.WHITE : accent(c);
+            int primaryBg = theme(c) == ARENA ? Color.WHITE
+                    : theme(c) == COMIC ? Color.rgb(255, 230, 0) : accent(c);
             btn.setTextColor(tc != 0 && contrast(tc, primaryBg) >= 4.5
                     ? tc : onPrimary(c));
             styleText(c, btn, true, true);
@@ -2293,7 +2369,7 @@ final class UiTheme {
             Def d = def(c);
             if (!d.running || !runningOn(c)) return;
             int th = theme(c);
-            int base = th == PERSONA ? Color.WHITE : (d.dark ? Color.WHITE : Color.BLACK);
+            int base = d.dark ? Color.WHITE : Color.BLACK;
             if (th == ARENA) base = Color.rgb(90, 110, 150);
             paint.setColor(withAlpha(base, th == ARENA ? 30 : 34));
             String label = (th == BRUTAL || th == CYBER)
@@ -2303,7 +2379,7 @@ final class UiTheme {
             float off = motion(c) ? (SystemClock.uptimeMillis() / 28f) % tw : 0f;
             canvas.save();
             canvas.rotate(-16f, getWidth() / 2f, getHeight() / 2f);
-            if (th == PERSONA) canvas.skew(-0.18f, 0);
+            if (th == COMIC) canvas.skew(-0.18f, 0);
             float stepY = dp(c, 92);
             for (float y = -getHeight() * 0.4f; y < getHeight() * 1.5f; y += stepY) {
                 float dir = ((int) (y / stepY) % 2 == 0) ? -off : off - tw;
@@ -2317,7 +2393,25 @@ final class UiTheme {
                 }
             }
             canvas.restore();
-            if (motion(c) && isAttachedToWindow()) postInvalidateDelayed(50);
+            // berhenti invalidate saat tidak terlihat / motion off /
+            // running off: tidak membakar frame di belakang dialog dll.
+            if (motion(c) && runningOn(c) && isAttachedToWindow()
+                    && isShown() && getWindowVisibility() == VISIBLE
+                    && getVisibility() == VISIBLE) {
+                postInvalidateDelayed(50);
+            }
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE) invalidate();
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (visibility == VISIBLE) invalidate();
         }
     }
 }

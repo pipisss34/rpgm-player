@@ -1,6 +1,7 @@
 package com.rpgm.webview;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -37,7 +38,11 @@ final class SvgBg {
             "([MLHVCQZmlhvcqz])|([-+]?(?:\\d*\\.\\d+|\\d+\\.?)(?:[eE][-+]?\\d+)?)");
 
     private float vbW = 100, vbH = 100;
+    private String asset = "";
     private final List<El> els = new ArrayList<>();
+    // Hasil render per ukuran di-cache jadi bitmap: elemen SVG hanya
+    // digambar sekali, frame berikutnya tinggal drawBitmap.
+    private static final Map<String, Bitmap> BMP = new HashMap<>();
 
     private static final class El {
         String tag;
@@ -52,6 +57,7 @@ final class SvgBg {
         if (hit != null) return hit;
         try (InputStream in = c.getAssets().open(asset)) {
             SvgBg svg = parse(in);
+            svg.asset = asset;
             CACHE.put(asset, svg);
             return svg;
         } catch (Exception | OutOfMemoryError e) {
@@ -175,9 +181,36 @@ final class SvgBg {
     void draw(Canvas cv, Rect b) {
         if (b.width() <= 0 || b.height() <= 0 || vbW <= 0 || vbH <= 0) return;
         try {
-            drawInner(cv, b);
+            Bitmap bm = cachedBitmap(b.width(), b.height());
+            if (bm != null) {
+                Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+                cv.drawBitmap(bm, null, b, p);
+            } else {
+                drawInner(cv, b);
+            }
         } catch (RuntimeException | OutOfMemoryError ignored) {
             // SVG rusak tidak boleh mematikan launcher
+        }
+    }
+
+    /** Render sekali per (asset, ukuran), dibatasi 1920px sisi terpanjang. */
+    private Bitmap cachedBitmap(int w, int h) {
+        float s = Math.min(1f, 1920f / Math.max(w, h));
+        int rw = Math.max(1, Math.round(w * s));
+        int rh = Math.max(1, Math.round(h * s));
+        String key = asset + "|" + rw + "x" + rh;
+        synchronized (BMP) {
+            Bitmap hit = BMP.get(key);
+            if (hit != null && !hit.isRecycled()) return hit;
+            try {
+                Bitmap bm = Bitmap.createBitmap(rw, rh, Bitmap.Config.ARGB_8888);
+                drawInner(new Canvas(bm), new Rect(0, 0, rw, rh));
+                if (BMP.size() > 8) BMP.clear();
+                BMP.put(key, bm);
+                return bm;
+            } catch (RuntimeException | OutOfMemoryError e) {
+                return null;
+            }
         }
     }
 
@@ -223,7 +256,9 @@ final class SvgBg {
             boolean bold = "bold".equals(el.at.get("font-weight"));
             boolean italic = "italic".equals(el.at.get("font-style"));
             String fam = el.at.get("font-family");
-            Typeface base = fam != null && fam.contains("condensed")
+            Typeface base = fam != null && fam.contains("monospace")
+                    ? Typeface.MONOSPACE
+                    : fam != null && fam.contains("condensed")
                     ? Typeface.create("sans-serif-condensed", Typeface.NORMAL)
                     : fam != null && fam.contains("serif") && !fam.contains("sans")
                     ? Typeface.SERIF : Typeface.SANS_SERIF;
