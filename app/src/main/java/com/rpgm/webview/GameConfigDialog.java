@@ -62,18 +62,18 @@ final class GameConfigDialog {
         box.addView(name);
 
         box.addView(head(a, "TERJEMAHAN OTOMATIS"));
-        final CheckBox cbOn = check(a, "Terjemahan aktif", tp.getBoolean("on", true));
-        final CheckBox cbJa = check(a, "Terjemahkan teks Jepang", tp.getBoolean("ja", true));
-        final CheckBox cbEn = check(a, "Terjemahkan teks Inggris", tp.getBoolean("en", true));
-        final CheckBox cbZh = check(a, "Terjemahkan teks Mandarin", tp.getBoolean("zh", true));
-        final CheckBox cbWrap = check(a, "Pecah baris teks otomatis", tp.getBoolean("wrap", true));
+        final CheckBox cbOn = check(a, "Terjemahan aktif", Prefs.bool(tp, "on", true));
+        final CheckBox cbJa = check(a, "Terjemahkan teks Jepang", Prefs.bool(tp, "ja", true));
+        final CheckBox cbEn = check(a, "Terjemahkan teks Inggris", Prefs.bool(tp, "en", true));
+        final CheckBox cbZh = check(a, "Terjemahkan teks Mandarin", Prefs.bool(tp, "zh", true));
+        final CheckBox cbWrap = check(a, "Pecah baris teks otomatis", Prefs.bool(tp, "wrap", true));
         box.addView(cbOn);
         box.addView(cbJa);
         box.addView(cbEn);
         box.addView(cbZh);
         box.addView(cbWrap);
 
-        final String[] lang = {tp.getString("tl", defaultLang())};
+        final String[] lang = {Prefs.str(tp, "tl", defaultLang())};
         final Button langBtn = new Button(a);
         langBtn.setAllCaps(false);
         langBtn.setBackground(UiTheme.panel(a, false));
@@ -103,7 +103,7 @@ final class GameConfigDialog {
         box.addView(langBtn);
 
         box.addView(head(a, "TOMBOL VIRTUAL"));
-        final CheckBox cbHide = check(a, "Sembunyikan tombol saat game dimulai", pp.getBoolean("hidden", false));
+        final CheckBox cbHide = check(a, "Sembunyikan tombol saat game dimulai", Prefs.bool(pp, "hidden", false));
         box.addView(cbHide);
         Button reset = new Button(a);
         reset.setAllCaps(false);

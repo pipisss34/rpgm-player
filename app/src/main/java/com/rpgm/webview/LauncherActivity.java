@@ -91,7 +91,7 @@ public class LauncherActivity extends Activity {
 
     private void ioRun(Runnable r) {
         try {
-            ioRun(r);
+            io.execute(r);
         } catch (RuntimeException ignored) {
             // executor sudah shutdown saat recreate/destroy
         }
@@ -107,7 +107,11 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        applyOrientation();
+        CrashLog.install(this);
+        try {
+            applyOrientation();
+        } catch (Throwable ignored) {
+        }
         lastOrientation = getResources().getConfiguration().orientation;
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
                 | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
@@ -115,7 +119,8 @@ public class LauncherActivity extends Activity {
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         try {
             buildUi();
-        } catch (RuntimeException | OutOfMemoryError e) {
+        } catch (Throwable e) {
+            // StackOverflowError/Error lain juga tidak boleh mematikan launcher.
             buildFallbackUi(e);
         }
         if (!splashShown) {
@@ -125,7 +130,14 @@ public class LauncherActivity extends Activity {
             } catch (RuntimeException | OutOfMemoryError ignored) {
             }
         }
-        UpdateChecker.check(this);
+        try {
+            UpdateChecker.check(this);
+        } catch (Throwable ignored) {
+        }
+        CrashLog.showIfAny(this, () -> {
+            getSharedPreferences("ui", MODE_PRIVATE).edit().clear().apply();
+            recreate();
+        });
     }
 
     /** UI darurat bila tema/visual gagal dibangun: launcher tetap terbuka. */
@@ -381,7 +393,7 @@ public class LauncherActivity extends Activity {
             return;
         }
         String keepId = current() != null ? current().id
-                : getSharedPreferences("launcher", MODE_PRIVATE).getString("last", null);
+                : Prefs.str(getSharedPreferences("launcher", MODE_PRIVATE), "last", null);
         games = GameStore.load(this);
         cards.clear();
         thumbs.clear();
@@ -1815,7 +1827,7 @@ public class LauncherActivity extends Activity {
             if (sm == null) return;
             List<ShortcutInfo> l = new ArrayList<>();
             List<GameStore.Game> gl = GameStore.load(this);
-            String last = getSharedPreferences("launcher", MODE_PRIVATE).getString("last", null);
+            String last = Prefs.str(getSharedPreferences("launcher", MODE_PRIVATE), "last", null);
             for (GameStore.Game g : gl) if (g.id.equals(last) && l.size() < 4) l.add(shortcutFor(g, 128));
             for (GameStore.Game g : gl) if (!g.id.equals(last) && l.size() < 4) l.add(shortcutFor(g, 128));
             sm.setDynamicShortcuts(l);

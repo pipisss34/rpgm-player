@@ -38,20 +38,24 @@ final class GameStore {
 
     static synchronized List<Game> load(Context ctx) {
         List<Game> out = new ArrayList<>();
-        String raw = ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, "[]");
+        String raw = Prefs.str(ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE), KEY, "[]");
         try {
-            JSONArray a = new JSONArray(raw);
+            JSONArray a = new JSONArray(raw == null ? "[]" : raw);
             for (int i = 0; i < a.length(); i++) {
-                JSONObject o = a.getJSONObject(i);
-                Game g = new Game();
-                g.id = o.getString("id");
-                g.uri = o.getString("uri");
-                g.rootDoc = o.getString("root");
-                g.title = o.optString("title", "Game");
-                g.engine = o.optString("engine", "");
-                out.add(g);
+                try {
+                    JSONObject o = a.getJSONObject(i);
+                    Game g = new Game();
+                    g.id = o.getString("id");
+                    g.uri = o.getString("uri");
+                    g.rootDoc = o.getString("root");
+                    g.title = o.optString("title", "Game");
+                    g.engine = o.optString("engine", "");
+                    if (g.id != null && g.uri != null && g.rootDoc != null) out.add(g);
+                } catch (JSONException ignored) {
+                    // satu entri rusak tidak membuang seluruh daftar game
+                }
             }
-        } catch (JSONException ignored) {
+        } catch (JSONException | RuntimeException ignored) {
         }
         return out;
     }

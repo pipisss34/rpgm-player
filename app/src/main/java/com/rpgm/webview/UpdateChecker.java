@@ -35,8 +35,8 @@ final class UpdateChecker {
         SharedPreferences prefs = activity.getSharedPreferences("update", Activity.MODE_PRIVATE);
         long now = System.currentTimeMillis();
         if (checking
-                || now - prefs.getLong("last_ok", 0) < DAY_MS
-                || now - prefs.getLong("last_try", 0) < RETRY_MS) {
+                || now - Prefs.lng(prefs, "last_ok", 0) < DAY_MS
+                || now - Prefs.lng(prefs, "last_try", 0) < RETRY_MS) {
             return;
         }
         checking = true;

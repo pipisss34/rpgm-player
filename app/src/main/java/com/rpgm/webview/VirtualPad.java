@@ -192,11 +192,11 @@ public class VirtualPad extends View {
         this.listener = listener;
         padStyle = UiTheme.padStyle(ctx);
         accentColor = UiTheme.accent(ctx);
-        hidden = prefs.getBoolean("hidden", false);
-        extraOpen = prefs.getBoolean("extra", false);
-        haptic = prefs.getBoolean("haptic", true);
-        sizeIdx = clamp(prefs.getInt("size", 1), 0, SIZES.length - 1);
-        opacityIdx = clamp(prefs.getInt("opac", 1), 0, OPACITIES.length - 1);
+        hidden = Prefs.bool(prefs, "hidden", false);
+        extraOpen = Prefs.bool(prefs, "extra", false);
+        haptic = Prefs.bool(prefs, "haptic", true);
+        sizeIdx = clamp(Prefs.integer(prefs, "size", 1), 0, SIZES.length - 1);
+        opacityIdx = clamp(Prefs.integer(prefs, "opac", 1), 0, OPACITIES.length - 1);
 
         fill.setStyle(Paint.Style.FILL);
         stroke.setStyle(Paint.Style.STROKE);
@@ -438,8 +438,8 @@ public class VirtualPad extends View {
     private void applyOverrides(float w, float h) {
         dpBase = dpSize;
         dpSc = 1f;
-        dpUserHidden = prefs.getBoolean("hid." + DPAD_ID, false);
-        String o = prefs.getString("ov." + DPAD_ID, null);
+        dpUserHidden = Prefs.bool(prefs, "hid." + DPAD_ID, false);
+        String o = Prefs.str(prefs, "ov." + DPAD_ID, null);
         if (o != null) {
             float[] v = parseOv(o);
             if (v != null) {
@@ -454,8 +454,8 @@ public class VirtualPad extends View {
             b.baseW = b.w;
             b.baseH = b.h;
             b.sc = 1f;
-            b.userHidden = b.kind != EYE && prefs.getBoolean("hid." + b.id, false);
-            String s = prefs.getString("ov." + b.id, null);
+            b.userHidden = b.kind != EYE && Prefs.bool(prefs, "hid." + b.id, false);
+            String s = Prefs.str(prefs, "ov." + b.id, null);
             if (s == null) continue;
             float[] v = parseOv(s);
             if (v == null) continue;

@@ -120,6 +120,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        CrashLog.install(this);
         game = GameStore.find(this, getIntent().getStringExtra(EXTRA_GAME_ID));
         if (game == null) {
             Toast.makeText(this, "Game tidak ditemukan di daftar", Toast.LENGTH_LONG).show();
@@ -133,7 +134,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         prefs = getSharedPreferences("pad_" + game.id, MODE_PRIVATE);
         tyrano = "tyrano".equalsIgnoreCase(getString(R.string.pad_profile).trim());
         nodeShim = !"false".equalsIgnoreCase(getString(R.string.node_shim).trim());
-        if (tyrano && prefs.getBoolean("portrait", false)) {
+        if (tyrano && Prefs.bool(prefs, "portrait", false)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT);
         }
 
@@ -1007,7 +1008,7 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
 
     @Override
     public void onRotate() {
-        boolean portrait = !prefs.getBoolean("portrait", false);
+        boolean portrait = !Prefs.bool(prefs, "portrait", false);
         prefs.edit().putBoolean("portrait", portrait).apply();
         setRequestedOrientation(portrait ? ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 : ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
@@ -1557,16 +1558,16 @@ public class MainActivity extends Activity implements VirtualPad.Listener {
         SharedPreferences p = trPrefs();
         JSONObject o = new JSONObject();
         try {
-            o.put("on", p.getBoolean("on", true));
-            o.put("tl", p.getString("tl", trDefaultLang()));
-            o.put("ja", p.getBoolean("ja", true));
-            o.put("en", p.getBoolean("en", true));
-            o.put("zh", p.getBoolean("zh", true));
-            o.put("wrap", p.getBoolean("wrap", true));
+            o.put("on", Prefs.bool(p, "on", true));
+            o.put("tl", Prefs.str(p, "tl", trDefaultLang()));
+            o.put("ja", Prefs.bool(p, "ja", true));
+            o.put("en", Prefs.bool(p, "en", true));
+            o.put("zh", Prefs.bool(p, "zh", true));
+            o.put("wrap", Prefs.bool(p, "wrap", true));
             // Tembok teks: lebar dasar teks per game, persen dari lebar jendela
             // (100 = selebar jendela). Makin kecil, makin cepat teks jatuh ke
             // baris bawah. Disimpan per game di trPrefs.
-            o.put("textWidth", p.getInt("textWidth", 100));
+            o.put("textWidth", Prefs.integer(p, "textWidth", 100));
         } catch (Exception ignored) {
             // nilai dasar sudah cukup
         }
