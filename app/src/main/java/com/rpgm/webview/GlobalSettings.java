@@ -47,6 +47,7 @@ final class GlobalSettings {
         TextView t = new TextView(a);
         t.setText(label + "   ·   " + value);
         t.setTextColor(d.text);
+        UiTheme.styleText(a, t, true, false);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         t.setPadding(dp(a, 18), dp(a, 13), dp(a, 18), dp(a, 13));
         t.setBackground(UiTheme.panel(a, false));
@@ -62,35 +63,15 @@ final class GlobalSettings {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(a, 18), dp(a, 14), dp(a, 18), dp(a, 8));
 
-        // profil
-        LinearLayout prof = new LinearLayout(a);
-        prof.setOrientation(LinearLayout.HORIZONTAL);
-        prof.setGravity(Gravity.CENTER_VERTICAL);
-        prof.setPadding(dp(a, 14), dp(a, 10), dp(a, 14), dp(a, 10));
-        prof.setBackground(UiTheme.panel(a, false));
-        ImageView iv = new ImageView(a);
-        Bitmap ph = photo(a);
-        if (ph != null) iv.setImageBitmap(GameCovers.square(ph, 160));
-        else {
-            GradientDrawable g = new GradientDrawable();
-            g.setShape(GradientDrawable.OVAL);
-            g.setColor(UiTheme.accent(a));
-            iv.setBackground(g);
-        }
-        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        prof.addView(iv, new LinearLayout.LayoutParams(dp(a, 52), dp(a, 52)));
+        // profil: badge nameplate besar
         String nick = UiTheme.nickname(a);
-        TextView name = new TextView(a);
-        name.setText(nick.isEmpty() ? "Profil player" : nick);
-        name.setTextColor(d.text);
-        name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        name.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        name.setPadding(dp(a, 14), 0, 0, 0);
-        prof.addView(name);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-1, -2);
+        Bitmap ph = photo(a);
+        android.view.View badge = UiTheme.profileBadge(a, ph, nick, 1.35f);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
         plp.bottomMargin = dp(a, 12);
-        prof.setLayoutParams(plp);
-        box.addView(prof);
+        plp.gravity = Gravity.CENTER_HORIZONTAL;
+        badge.setLayoutParams(plp);
+        box.addView(badge);
 
         TextView rNick = row(a, "Nickname", nick.isEmpty() ? "(belum diisi)" : nick);
         rNick.setOnClickListener(v -> editNickname(a, onChanged));
@@ -141,11 +122,11 @@ final class GlobalSettings {
 
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
-        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Pengaturan")
                 .setView(sv)
                 .setPositiveButton("Tutup", null)
-                .show();
+                );
     }
 
     private interface Pick {
@@ -153,14 +134,14 @@ final class GlobalSettings {
     }
 
     private static void choose(Activity a, String title, String[] items, int cur, Pick pick) {
-        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle(title)
                 .setSingleChoiceItems(items, cur, (d, w) -> {
                     d.dismiss();
                     pick.on(w);
                 })
                 .setNegativeButton("Batal", null)
-                .show();
+                );
     }
 
     private static void editNickname(Activity a, Runnable onChanged) {
@@ -174,7 +155,7 @@ final class GlobalSettings {
         LinearLayout wrap = new LinearLayout(a);
         wrap.setPadding(pad, dp(a, 8), pad, 0);
         wrap.addView(et, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Nickname")
                 .setView(wrap)
                 .setPositiveButton("Simpan", (d, w) -> {
@@ -183,7 +164,7 @@ final class GlobalSettings {
                     onChanged.run();
                 })
                 .setNegativeButton("Batal", null)
-                .show();
+                );
     }
 
     private static void accentPicker(Activity a, Runnable onChanged) {
@@ -221,7 +202,7 @@ final class GlobalSettings {
         hex.setHint("Warna custom, contoh #00C8E6");
         hex.setSingleLine(true);
         box.addView(hex, new LinearLayout.LayoutParams(-1, -2));
-        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Warna aksen")
                 .setView(box)
                 .setPositiveButton("Pakai warna custom", (d, w) -> {
@@ -233,7 +214,6 @@ final class GlobalSettings {
                         Toast.makeText(a, "Format warna salah, contoh #00C8E6", Toast.LENGTH_LONG).show();
                     }
                 })
-                .setNegativeButton("Batal", null)
-                .show();
+                .setNegativeButton("Batal", null));
     }
 }

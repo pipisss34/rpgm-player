@@ -58,7 +58,7 @@ final class UpdateChecker {
                         + (notes.isEmpty() ? "" : "\n\n" + notes);
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed()) return;
-                    new AlertDialog.Builder(activity, R.style.GlassDialogTheme)
+                    UiTheme.showThemed(new AlertDialog.Builder(activity, R.style.GlassDialogTheme)
                             .setTitle("Update tersedia")
                             .setMessage(message)
                             .setPositiveButton("Download", (d, w) -> {
@@ -68,7 +68,7 @@ final class UpdateChecker {
                                 }
                             })
                             .setNegativeButton("Nanti", null)
-                            .show();
+                            );
                 });
             } catch (Exception ignored) {
                 // offline / API GitHub sibuk: tidak mengganggu, coba lagi nanti

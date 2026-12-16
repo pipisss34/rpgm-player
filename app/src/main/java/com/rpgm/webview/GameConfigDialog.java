@@ -29,7 +29,8 @@ final class GameConfigDialog {
     private static CheckBox check(Activity a, String label, boolean on) {
         CheckBox cb = new CheckBox(a);
         cb.setText(label);
-        cb.setTextColor(Color.WHITE);
+        cb.setTextColor(UiTheme.def(a).text);
+        UiTheme.styleText(a, cb, false, false);
         cb.setPadding(dp(a, 8), dp(a, 6), dp(a, 8), dp(a, 6));
         cb.setChecked(on);
         return cb;
@@ -38,7 +39,8 @@ final class GameConfigDialog {
     private static TextView head(Activity a, String t) {
         TextView v = new TextView(a);
         v.setText(t);
-        v.setTextColor(Color.rgb(255, 216, 102));
+        v.setTextColor(UiTheme.accent(a));
+        UiTheme.styleText(a, v, true, true);
         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         v.setPadding(dp(a, 8), dp(a, 14), 0, dp(a, 2));
         return v;
@@ -56,7 +58,7 @@ final class GameConfigDialog {
         final EditText name = new EditText(a);
         name.setText(g.title);
         name.setSingleLine();
-        name.setTextColor(Color.WHITE);
+        name.setTextColor(UiTheme.def(a).text);
         box.addView(name);
 
         box.addView(head(a, "TERJEMAHAN OTOMATIS"));
@@ -74,6 +76,8 @@ final class GameConfigDialog {
         final String[] lang = {tp.getString("tl", defaultLang())};
         final Button langBtn = new Button(a);
         langBtn.setAllCaps(false);
+        langBtn.setBackground(UiTheme.panel(a, false));
+        langBtn.setTextColor(UiTheme.def(a).text);
         Runnable setLabel = () -> {
             String n = lang[0];
             for (String[] e : MainActivity.TR_LANGS) if (e[0].equals(lang[0])) n = e[1];
@@ -87,14 +91,14 @@ final class GameConfigDialog {
                 names[i] = MainActivity.TR_LANGS[i][1];
                 if (MainActivity.TR_LANGS[i][0].equals(lang[0])) sel = i;
             }
-            new AlertDialog.Builder(a, R.style.GlassDialogTheme)
+            UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                     .setTitle("Bahasa tujuan")
                     .setSingleChoiceItems(names, sel, (d, which) -> {
                         lang[0] = MainActivity.TR_LANGS[which][0];
                         setLabel.run();
                         d.dismiss();
                     })
-                    .show();
+                    );
         });
         box.addView(langBtn);
 
@@ -103,6 +107,8 @@ final class GameConfigDialog {
         box.addView(cbHide);
         Button reset = new Button(a);
         reset.setAllCaps(false);
+        reset.setBackground(UiTheme.panel(a, false));
+        reset.setTextColor(UiTheme.def(a).text);
         reset.setText("Reset tata letak tombol game ini");
         reset.setOnClickListener(v -> {
             SharedPreferences.Editor ed = pp.edit();
@@ -115,14 +121,14 @@ final class GameConfigDialog {
         box.addView(reset);
         TextView tip = new TextView(a);
         tip.setText("Edit tata letak: di dalam game, tahan ikon mata > Pengaturan tombol > Edit tata letak.");
-        tip.setTextColor(Color.argb(170, 255, 255, 255));
+        tip.setTextColor(UiTheme.def(a).sub);
         tip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tip.setPadding(dp(a, 8), dp(a, 6), dp(a, 8), 0);
         box.addView(tip);
 
         ScrollView sv = new ScrollView(a);
         sv.addView(box);
-        new AlertDialog.Builder(a, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(a, R.style.GlassDialogTheme)
                 .setTitle("Pengaturan: " + g.title)
                 .setView(sv)
                 .setPositiveButton("Simpan", (d, w) -> {
@@ -138,7 +144,7 @@ final class GameConfigDialog {
                     if (onChanged != null) onChanged.run();
                 })
                 .setNegativeButton("Batal", null)
-                .show();
+                );
     }
 
     private static String defaultLang() {

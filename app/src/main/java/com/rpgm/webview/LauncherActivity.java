@@ -141,36 +141,15 @@ public class LauncherActivity extends Activity {
             top.addView(plus);
         }
 
-        // foto profil kecil + nickname dekat gerigi
+        // badge profil ala nameplate dekat gerigi
         Bitmap photo = GlobalSettings.photo(this);
-        if (photo != null || !UiTheme.nickname(this).isEmpty()) {
-            LinearLayout prof = new LinearLayout(this);
-            prof.setOrientation(LinearLayout.HORIZONTAL);
-            prof.setGravity(Gravity.CENTER_VERTICAL);
-            prof.setPadding(dp(8), dp(5), dp(12), dp(5));
-            prof.setBackground(UiTheme.slanted(this, false));
-            ImageView iv = new ImageView(this);
-            if (photo != null) iv.setImageBitmap(GameCovers.square(photo, 120));
-            else {
-                GradientDrawable g = new GradientDrawable();
-                g.setShape(GradientDrawable.OVAL);
-                g.setColor(UiTheme.accent(this));
-                iv.setBackground(g);
-            }
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            prof.addView(iv, new LinearLayout.LayoutParams(dp(30), dp(30)));
-            TextView nm = new TextView(this);
-            nm.setText(UiTheme.nickname(this));
-            nm.setTextColor(d.text);
-            nm.setTypeface(Typeface.DEFAULT_BOLD);
-            nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            nm.setPadding(dp(8), 0, 0, 0);
-            prof.addView(nm);
-            LinearLayout.LayoutParams prl = new LinearLayout.LayoutParams(-2, -2);
-            prl.leftMargin = dp(8);
-            prof.setLayoutParams(prl);
-            top.addView(prof);
-        }
+        View badge = UiTheme.profileBadge(this, photo, UiTheme.nickname(this), 0.92f);
+        badge.setContentDescription("Profil player");
+        badge.setOnClickListener(v -> GlobalSettings.show(this, this::recreate, this::pickPhoto));
+        LinearLayout.LayoutParams prl = new LinearLayout.LayoutParams(-2, -2);
+        prl.leftMargin = dp(8);
+        badge.setLayoutParams(prl);
+        top.addView(badge);
 
         View spacer = new View(this);
         top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -178,12 +157,14 @@ public class LauncherActivity extends Activity {
         TextView brand = new TextView(this);
         brand.setText("✕ RPGM PLAYER");
         brand.setTextColor(d.text);
-        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        UiTheme.styleText(this, brand, true, true);
         brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         brand.setLetterSpacing(0.08f);
         brand.setGravity(Gravity.CENTER);
-        brand.setPadding(dp(34), dp(10), dp(34), dp(10));
-        brand.setBackground(UiTheme.slanted(this, false));
+        brand.setPadding(dp(38), dp(11), dp(38), dp(12));
+        brand.setBackground(UiTheme.brand(this));
+        if (UiTheme.theme(this) == UiTheme.WIN95) brand.setTextColor(Color.WHITE);
+        if (UiTheme.theme(this) == UiTheme.PERSONA) brand.setTextColor(Color.WHITE);
         top.addView(brand);
 
         View spacer2 = new View(this);
@@ -207,7 +188,8 @@ public class LauncherActivity extends Activity {
         footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         footer.setGravity(Gravity.CENTER);
         footer.setPadding(0, dp(6), 0, dp(6));
-        footer.setBackground(UiTheme.panel(this, false));
+        footer.setBackground(UiTheme.footer(this));
+        UiTheme.styleText(this, footer, false, false);
         root.addView(footer, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
 
         setContentView(root);
@@ -217,7 +199,7 @@ public class LauncherActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextColor(def().text);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        UiTheme.styleText(this, t, true, false);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(20), dp(6), dp(20), dp(6));
@@ -226,7 +208,7 @@ public class LauncherActivity extends Activity {
         return t;
     }
 
-    /** Splash khusus buka launcher: foto profil + selamat datang. */
+    /** Splash khusus buka launcher: badge profil + selamat datang. */
     private void showLauncherSplash() {
         UiTheme.Def d = def();
         FrameLayout splash = new FrameLayout(this);
@@ -235,34 +217,23 @@ public class LauncherActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER);
         Bitmap photo = GlobalSettings.photo(this);
-        if (photo != null) {
-            ImageView iv = new ImageView(this);
-            iv.setImageBitmap(GameCovers.square(photo, 320));
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(110), dp(110));
-            lp.gravity = Gravity.CENTER_HORIZONTAL;
-            box.addView(iv, lp);
-        } else {
-            TextView logo = new TextView(this);
-            logo.setText("✕");
-            logo.setTextColor(UiTheme.accent(this));
-            logo.setTypeface(Typeface.DEFAULT_BOLD);
-            logo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 64);
-            logo.setGravity(Gravity.CENTER);
-            box.addView(logo);
-        }
+        View badge = UiTheme.profileBadge(this, photo, UiTheme.nickname(this), 1.7f);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(-2, -2);
+        blp.gravity = Gravity.CENTER_HORIZONTAL;
+        box.addView(badge, blp);
         String nick = UiTheme.nickname(this);
         TextView welcome = new TextView(this);
         welcome.setText(nick.isEmpty() ? "Selamat datang" : "Selamat datang, " + nick);
         welcome.setTextColor(d.text);
-        welcome.setTypeface(Typeface.DEFAULT_BOLD);
+        UiTheme.styleText(this, welcome, true, false);
         welcome.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         welcome.setGravity(Gravity.CENTER);
-        welcome.setPadding(0, dp(14), 0, 0);
+        welcome.setPadding(0, dp(16), 0, 0);
         box.addView(welcome);
         TextView sub = new TextView(this);
         sub.setText("RPGM PLAYER");
         sub.setTextColor(d.sub);
+        UiTheme.styleText(this, sub, true, true);
         sub.setLetterSpacing(0.3f);
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         sub.setGravity(Gravity.CENTER);
@@ -380,11 +351,11 @@ public class LauncherActivity extends Activity {
     private TextView playButton(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextColor(UiTheme.onAccent(UiTheme.accent(this)));
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(UiTheme.onPrimary(this));
+        UiTheme.styleText(this, t, true, true);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(40), dp(12), dp(40), dp(12));
+        t.setPadding(dp(44), dp(13), dp(44), dp(13));
         t.setBackground(UiTheme.slanted(this, true));
         Glass.pressFx(t);
         return t;
@@ -409,6 +380,7 @@ public class LauncherActivity extends Activity {
     private ImageView coverView(GameStore.Game g) {
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        roundClip(iv, dp(12));
         Bitmap t = GameCovers.load(this, g.id, 640);
         if (t != null) iv.setImageBitmap(t);
         return iv;
@@ -418,7 +390,7 @@ public class LauncherActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextColor(def().text);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        UiTheme.styleText(this, t, true, false);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setSingleLine();
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -429,6 +401,7 @@ public class LauncherActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(g.engine.isEmpty() ? "Game web" : g.engine);
         t.setTextColor(def().sub);
+        UiTheme.styleText(this, t, false, false);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         return t;
     }
@@ -517,37 +490,67 @@ public class LauncherActivity extends Activity {
 
     private FrameLayout slideCard(GameStore.Game g, int idx, int cardH) {
         FrameLayout c = new FrameLayout(this);
-        c.setBackground(UiTheme.slanted(this, false));
-        c.setElevation(dp(6));
+        // panel kartu; ikon cover menonjol keluar di atasnya (overlap ala Arena)
+        View panel = new View(this);
+        panel.setBackground(UiTheme.slanted(this, false));
+        int iconSize = Math.min(dp(168), Math.round(cardH * 0.44f));
+        int overlap = Math.round(iconSize * 0.34f);
+        FrameLayout.LayoutParams plp = new FrameLayout.LayoutParams(-1, -1);
+        plp.topMargin = overlap;
+        c.addView(panel, plp);
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(28), dp(18), dp(28), dp(18));
-
-        FrameLayout coverBox = new FrameLayout(this);
-        ImageView iv = coverView(g);
-        coverBox.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        TextView badge = badgeView();
-        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        blp.topMargin = dp(8);
-        coverBox.addView(badge, blp);
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-1, 0, 1f);
-        box.addView(coverBox, clp);
+        box.setPadding(dp(34), overlap + iconSize - overlap + dp(10), dp(34), dp(18));
 
         TextView title = titleView(g.title, 20);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(12), 0, 0);
         box.addView(title);
         TextView engine = engineView(g);
         engine.setGravity(Gravity.CENTER);
-        engine.setPadding(0, dp(2), 0, dp(12));
+        engine.setPadding(0, dp(3), 0, dp(12));
         box.addView(engine);
+        View spacer = new View(this);
+        box.addView(spacer, new LinearLayout.LayoutParams(-1, 0, 1f));
         TextView play = playButton("Mulai game");
         play.setOnClickListener(v -> play(g));
         box.addView(play, new LinearLayout.LayoutParams(-1, -2));
         c.addView(box, new FrameLayout.LayoutParams(-1, -1));
+
+        // ikon cover persegi membulat, overlap di atas kartu
+        FrameLayout iconBox = new FrameLayout(this);
+        iconBox.setBackground(UiTheme.coverFrame(this));
+        iconBox.setPadding(dp(4), dp(4), dp(4), dp(4));
+        ImageView iv = coverView(g);
+        roundClip(iv, dp(16));
+        iconBox.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+        TextView badge = badgeView();
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        blp.bottomMargin = dp(8);
+        iconBox.addView(badge, blp);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        c.addView(iconBox, ilp);
+
+        // tombol menu ⋮ panel kecil kanan atas kartu
+        TextView menu = new TextView(this);
+        menu.setText("\u22ee");
+        menu.setTextColor(def().text);
+        UiTheme.styleText(this, menu, true, false);
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        menu.setGravity(Gravity.CENTER);
+        menu.setPadding(dp(16), dp(4), dp(16), dp(8));
+        menu.setBackground(UiTheme.slanted(this, false));
+        menu.setContentDescription("Menu game");
+        menu.setOnClickListener(v -> showGameMenu(g));
+        Glass.pressFx(menu);
+        FrameLayout.LayoutParams mlp = new FrameLayout.LayoutParams(-2, -2,
+                Gravity.TOP | Gravity.END);
+        mlp.topMargin = overlap + dp(6);
+        mlp.rightMargin = dp(6);
+        c.addView(menu, mlp);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(cardW, cardH);
         lp.rightMargin = gap;
@@ -570,6 +573,17 @@ public class LauncherActivity extends Activity {
         playBtns.add(play);
         titleViews.add(title);
         return c;
+    }
+
+    /** Potong gambar jadi sudut membulat. */
+    private static void roundClip(ImageView iv, final int radius) {
+        iv.setClipToOutline(true);
+        iv.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View view, android.graphics.Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+            }
+        });
     }
 
     private int step() {
@@ -804,7 +818,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void showMissingDialog(GameStore.Game g) {
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle(g.title)
                 .setMessage("Folder game ini tidak ditemukan. Mungkin sudah dipindah, "
                         + "dihapus, atau izin foldernya dicabut.\n\n"
@@ -816,7 +830,7 @@ public class LauncherActivity extends Activity {
                 })
                 .setNeutralButton("Hapus game", (d, w) -> confirmRemove(g))
                 .setNegativeButton("Tutup", null)
-                .show();
+                );
     }
 
     private void play(GameStore.Game g) {
@@ -882,7 +896,7 @@ public class LauncherActivity extends Activity {
         if (g == null) return;
         String[] items = {"Pengaturan game", "Buat pintasan", "Hapus data simpanan game...",
                 "Hapus dari daftar"};
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle(g.title)
                 .setItems(items, (d, w) -> {
                     if (w == 0) GameConfigDialog.show(this, g, this::refresh);
@@ -890,11 +904,11 @@ public class LauncherActivity extends Activity {
                     else if (w == 2) confirmWipe(g);
                     else confirmRemove(g);
                 })
-                .show();
+                );
     }
 
     private void confirmWipe(GameStore.Game g) {
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Hapus data simpanan?")
                 .setMessage("Semua save game dan pengaturan milik \"" + g.title
                         + "\" di aplikasi ini akan dihapus. File game di foldermu tidak disentuh.")
@@ -902,8 +916,7 @@ public class LauncherActivity extends Activity {
                     wipeData(g);
                     Toast.makeText(this, "Data simpanan dihapus", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("Batal", null)
-                .show();
+                .setNegativeButton("Batal", null));
     }
 
     private void wipeData(GameStore.Game g) {
@@ -917,7 +930,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void confirmRemove(GameStore.Game g) {
-        new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+        UiTheme.showThemed(new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                 .setTitle("Hapus dari daftar?")
                 .setMessage("Game dihapus dari daftar. File di foldermu tetap ada. Data simpanan ikut dihapus.")
                 .setPositiveButton("Hapus", (d, w) -> {
@@ -933,7 +946,7 @@ public class LauncherActivity extends Activity {
                     refresh();
                 })
                 .setNegativeButton("Batal", null)
-                .show();
+                );
     }
 
     private static void deleteRec(File f) {
@@ -1001,12 +1014,11 @@ public class LauncherActivity extends Activity {
             SafGameSource s = SafGameSource.probe(this, tree);
             if (s == null) {
                 relinkId = null;
-                ui.post(() -> new AlertDialog.Builder(this, R.style.GlassDialogTheme)
+                ui.post(() -> UiTheme.showThemed(new AlertDialog.Builder(this, R.style.GlassDialogTheme)
                         .setTitle("Game tidak ditemukan")
                         .setMessage("Folder itu tidak berisi index.html (dan tidak ada subfolder www yang berisi "
                                 + "index.html). Pilih folder yang berisi file game RPG Maker.")
-                        .setPositiveButton("OK", null)
-                        .show());
+                        .setPositiveButton("OK", null)));
                 return;
             }
             GameStore.Game old = relinkId != null ? GameStore.find(this, relinkId) : null;
