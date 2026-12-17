@@ -1619,6 +1619,19 @@ public class LauncherActivity extends Activity {
         android.webkit.WebSettings ws = w.getSettings();
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
+        // Skala viewport saja (layout/CSS contoh tidak diubah): frame
+        // contoh diskalakan muat utuh satu layar, tanpa scroll.
+        // Tanpa useWideViewPort, meta viewport suntikan diabaikan
+        // WebView dan halaman jadi lebih tinggi dari layar (bisa
+        // di-scroll, frame kepotong) seperti screenshot Mas v1.0.39.
+        ws.setUseWideViewPort(true);
+        ws.setLoadWithOverviewMode(true);
+        ws.setSupportZoom(false);
+        ws.setBuiltInZoomControls(false);
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        final int viewport = comicViewport(sw, sh);
         w.addJavascriptInterface(new ComicBridge(), "ComicBridge");
         final boolean[] injected = {false};
         final Runnable inject = () -> {
@@ -1634,6 +1647,17 @@ public class LauncherActivity extends Activity {
             });
         };
         w.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageStarted(WebView view, String url,
+                    android.graphics.Bitmap favicon) {
+                // Meta viewport skala dipasang sedini mungkin, sebelum
+                // layout pertama, supaya frame langsung muat utuh.
+                view.evaluateJavascript(
+                        "(function(){var m=document.querySelector("
+                        + "'meta[name=viewport]');if(m)m.setAttribute("
+                        + "'content','width=" + viewport + "');})();", null);
+            }
+
             @Override
             public void onPageFinished(WebView view, String url) {
                 inject.run();
@@ -1657,15 +1681,32 @@ public class LauncherActivity extends Activity {
         showBackground(games.get(sel));
     }
 
+    /**
+     * Lebar viewport CSS agar seluruh frame contoh muat utuh satu
+     * layar tanpa scroll. Landscape: frame contoh maks 1220px lebar,
+     * tinggi total ~718px (686 + padding body 32); viewport diperlebar
+     * mengikuti rasio layar supaya tinggi CSS yang terlihat >= 718,
+     * sisa lebar diisi latar desk contoh, rasio tidak gepeng.
+     * Portrait: susunan tegak contoh tingginya ~1480px CSS dan
+     * breakpoint-nya maks 720px, jadi viewport = 1480 x rasio layar
+     * dibatasi 480..720 supaya tinggi yang terlihat cukup dan
+     * susunan portrait contoh tetap yang dipakai.
+     */
+    private int comicViewport(int sw, int sh) {
+        float ratio = sw / (float) Math.max(1, sh);
+        if (portrait()) {
+            return Math.max(480, Math.min(720,
+                    (int) Math.ceil(1480f * ratio)));
+        }
+        return Math.max(1252, (int) Math.ceil(718f * ratio));
+    }
+
     /** Data nyata untuk disuntik ke HTML contoh, menggantikan dummy-nya. */
     private String comicPayload(int sel, int sw, int sh) {
         try {
             org.json.JSONObject d = new org.json.JSONObject();
             d.put("active", sel);
-            // Landscape: lebar viewport CSS agar frame contoh (1220px,
-            // tinggi ~718px) muat utuh di layar; portrait apa adanya.
-            d.put("viewport", portrait() ? 0
-                    : Math.max(1252, (int) Math.ceil(718f * sw / Math.max(1, sh))));
+            d.put("viewport", comicViewport(sw, sh));
             String nick = UiTheme.nickname(this);
             d.put("nickname", nick.isEmpty() ? "CAKMAN" : nick.toUpperCase());
             Bitmap photo = GlobalSettings.photo(this);
@@ -1722,8 +1763,23 @@ public class LauncherActivity extends Activity {
             + "if(!panel||typeof games==='undefined'||typeof selectGame!=='function')"
             + "{setTimeout(attempt,200);return;}"
             + "window.__comicInjected=true;"
-            + "if(D.viewport>0){var m=document.querySelector('meta[name=viewport]');"
-            + "if(m)m.setAttribute('content','width='+D.viewport);}"
+            // skala viewport saja: pasang lebar hitungan aplikasi, lalu
+            // koreksi sendiri bila isi masih lebih tinggi dari layar
+            // (viewport diperlebar, halaman diskalakan lebih kecil,
+            // layout contoh tidak berubah) sampai tidak bisa scroll.
+            + "var m=document.querySelector('meta[name=viewport]');"
+            + "if(m&&D.viewport>0)m.setAttribute('content','width='+D.viewport);"
+            + "var fitTries=0;"
+            + "function fit(){if(!m||fitTries++>6)return;"
+            + "var need=Math.max(document.documentElement.scrollHeight,"
+            + "document.body?document.body.scrollHeight:0);"
+            + "if(need>window.innerHeight+2){"
+            + "var cur=parseInt((m.getAttribute('content')"
+            + ".match(/width=(\\d+)/)||[])[1])||window.innerWidth;"
+            + "m.setAttribute('content','width='"
+            + "+Math.ceil(cur*need/window.innerHeight+8));"
+            + "setTimeout(fit,150);}}"
+            + "setTimeout(fit,60);setTimeout(fit,600);"
             + "function esc(t){return String(t).replace(/&/g,'&amp;')"
             + ".replace(/</g,'&lt;').replace(/>/g,'&gt;');}"
             + "function lines(t){var w=String(t).toUpperCase().split(/\\s+/)"
