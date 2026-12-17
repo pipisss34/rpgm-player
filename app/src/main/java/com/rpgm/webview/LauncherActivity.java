@@ -1793,6 +1793,7 @@ public class LauncherActivity extends Activity {
             org.json.JSONObject d = new org.json.JSONObject();
             d.put("active", sel);
             d.put("viewport", comicViewport(sw, sh));
+            d.put("fit", !portrait());
             String nick = UiTheme.nickname(this);
             d.put("nickname", nick.isEmpty() ? "CAKMAN" : nick.toUpperCase());
             Bitmap photo = GlobalSettings.photo(this);
@@ -1814,6 +1815,12 @@ public class LauncherActivity extends Activity {
             d.put("games", gs);
             org.json.JSONArray qs = new org.json.JSONArray();
             for (String[] q : COMIC_QUOTES) {
+                org.json.JSONArray pair = new org.json.JSONArray();
+                pair.put(q[0]);
+                pair.put(q[1]);
+                qs.put(pair);
+            }
+            for (String[] q : comicQuotesExtra()) {
                 org.json.JSONArray pair = new org.json.JSONArray();
                 pair.put(q[0]);
                 pair.put(q[1]);
@@ -1858,6 +1865,16 @@ public class LauncherActivity extends Activity {
             + "if(m&&D.viewport>0)m.setAttribute('content','width='+D.viewport);"
             + "document.documentElement.style.overflow='hidden';"
             + "document.body.style.overflow='hidden';"
+            // Landscape: frame rapat ke atas (tanpa padding ganda html+body)
+            // dan tinggi layar WebView disesuaikan dengan tinggi frame.
+            + "if(D.fit){var de=document.documentElement,bd=document.body;"
+            + "de.style.paddingTop='0';de.style.paddingBottom='0';"
+            + "de.style.minHeight='0';bd.style.minHeight='0';"
+            + "de.style.alignItems='flex-start';bd.style.alignItems='flex-start';"
+            + "var fitTry=0;function fit(){var fw=document.querySelector('.launcher-wrapper');"
+            + "if(!fw||!window.ComicBridge||!ComicBridge.fit)return;"
+            + "var h=fw.getBoundingClientRect().height;if(h>0)ComicBridge.fit(Math.round(h));}"
+            + "setTimeout(fit,300);setTimeout(fit,1200);window.addEventListener('load',fit);}"
             + "function esc(t){return String(t).replace(/&/g,'&amp;')"
             + ".replace(/</g,'&lt;').replace(/>/g,'&gt;');}"
             + "function lines(t){var w=String(t).toUpperCase().split(/\\s+/)"
@@ -1953,11 +1970,12 @@ public class LauncherActivity extends Activity {
             + "document.getElementById('quoteText').innerHTML=g.quoteHtml;"
             + "document.getElementById('quoteAuthor').textContent=g.author;}});"
             // cover selesai dibuat / folder hilang sesudah halaman tampil
-            + "window.__comicCover=function(i,uri){if(!games[i]||!uri)return;"
-            + "games[i].artwork=uri;games[i].thumb=uri;"
+            + "window.__comicCover=function(i,uri,th){if(!games[i]||!uri)return;"
+            + "games[i].artwork=uri;"
+            + "if(th)games[i].thumb=th;else if(!games[i].thumb)games[i].thumb=uri;"
             + "var c=document.getElementById('cardGame'+i);"
             + "if(c){var im=c.querySelector('.daftar-thumb');"
-            + "if(im){im.src=uri;im.style.opacity='1';}}"
+            + "if(im){im.src=games[i].thumb;im.style.opacity='1';}}"
             + "if(i===activeGameIndex){var t=document.getElementById('tsArtwork');"
             + "t.src=uri;t.style.opacity='1';}};"
             + "window.__comicMissing=function(i){if(!games[i])return;"
@@ -1971,6 +1989,23 @@ public class LauncherActivity extends Activity {
 
     /** Jembatan tombol HTML contoh ke fungsi aplikasi yang nyata. */
     private class ComicBridge {
+        /** Tinggi frame (px CSS) dari halaman: tinggi WebView = frame + margin atas/bawah 16. */
+        @JavascriptInterface
+        public void fit(int frameCss) {
+            ui.post(() -> {
+                final WebView w = comicWeb;
+                if (w == null || root == null || root.getHeight() <= 0 || frameCss < 200) return;
+                final float dens = getResources().getDisplayMetrics().density;
+                final int layoutH = Math.round((frameCss + 32) * dens);
+                android.view.ViewGroup.LayoutParams lp = w.getLayoutParams();
+                if (lp == null || Math.abs(lp.height - layoutH) < 2) return;
+                lp.height = layoutH;
+                w.setLayoutParams(lp);
+                w.setPivotY(0);
+                w.setScaleY(root.getHeight() / (float) layoutH);
+            });
+        }
+
         @JavascriptInterface
         public void playCurrent() {
             ui.post(() -> LauncherActivity.this.play(current()));
@@ -2281,6 +2316,26 @@ public class LauncherActivity extends Activity {
      * Database kutipan ikonik MC + villain anime/komik terkenal untuk
      * bubble chat tema Comic: {kutipan pendek, karakter}.
      */
+    private static java.util.List<String[]> comicExtraCache;
+
+    /** Database kata ikonik tambahan: assets/comic_quotes.txt, satu baris "frasa<TAB>karakter". */
+    private java.util.List<String[]> comicQuotesExtra() {
+        if (comicExtraCache != null) return comicExtraCache;
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.InputStreamReader(getAssets().open("comic_quotes.txt"), "UTF-8"))) {
+            String line;
+            while ((line = r.readLine()) != null) {
+                int t = line.indexOf('\t');
+                if (t <= 0 || t >= line.length() - 1) continue;
+                out.add(new String[]{line.substring(0, t).trim(), line.substring(t + 1).trim()});
+            }
+        } catch (Exception ignored) {
+        }
+        comicExtraCache = out;
+        return out;
+    }
+
     private static final String[][] COMIC_QUOTES = {
             {"Dattebayo!", "Naruto"},
             {"I am atomic.", "Shadow"},
@@ -2743,10 +2798,13 @@ public class LauncherActivity extends Activity {
                     Bitmap big = GameCovers.load(this, id, 1000);
                     if (big == null) return;
                     final String uri = dataUri(big, false);
+                    Bitmap ic = GameCovers.loadIcon(this, id, 320);
+                    final String iuri = ic != null ? dataUri(ic, false) : "";
                     ui.post(() -> {
                         if (comicWeb == w) {
                             w.evaluateJavascript("window.__comicCover&&__comicCover("
-                                    + idx + "," + org.json.JSONObject.quote(uri) + ")",
+                                    + idx + "," + org.json.JSONObject.quote(uri) + ","
+                                    + org.json.JSONObject.quote(iuri) + ")",
                                     null);
                         }
                     });
