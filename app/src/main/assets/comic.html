@@ -1,0 +1,1515 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CAKMAN Game Launcher — Tema Komik Jepang</title>
+  <!-- Google Fonts bertema komik Jepang / Manga -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&family=Comic+Neue:ital,wght@0,700;1,700&family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =========================================
+       VARIABLES & RESET — NEO-MANGA PALETTE
+       ========================================= */
+    :root {
+      --ink: #111111;
+      --paper: #FFFFFF;
+      --manga-pink: #FF1A6C;
+      --manga-pink-dark: #D81B60;
+      --manga-yellow: #FFD12A;
+      --manga-yellow-bright: #FFD600;
+      --manga-cyan: #00D2FF;
+      --desk-bg: #1E1A22;
+      --font-title: 'Dela Gothic One', 'M PLUS Rounded 1c', sans-serif;
+      --font-ui: 'M PLUS Rounded 1c', sans-serif;
+      --font-comic: 'Comic Neue', 'M PLUS Rounded 1c', cursive;
+      --font-sfx: 'Bangers', 'Dela Gothic One', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100vh;
+      background-color: var(--desk-bg);
+      background-image:
+        radial-gradient(rgba(255, 26, 108, 0.16) 1.5px, transparent 1.5px),
+        radial-gradient(rgba(255, 209, 42, 0.08) 1.5px, transparent 1.5px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      font-family: var(--font-ui);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      overflow-x: hidden;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+      color: inherit;
+      background: none;
+      border: none;
+    }
+
+    /* =========================================
+       MAIN 16:9 MANGA LAUNCHER FRAME
+       ========================================= */
+    .launcher-wrapper {
+      width: 100%;
+      max-width: 1220px;
+      position: relative;
+    }
+
+    .launcher {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      min-height: 580px;
+      background: var(--paper);
+      border: 4px solid var(--ink);
+      border-radius: 14px;
+      box-shadow: 10px 10px 0 var(--ink);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Bottom Magenta Pop Strip */
+    .bottom-strip {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 16px;
+      background: var(--manga-pink);
+      background-image: radial-gradient(rgba(17, 17, 17, 0.22) 1.2px, transparent 1.2px);
+      background-size: 6px 6px;
+      border-top: 3.5px solid var(--ink);
+      z-index: 40;
+    }
+
+    /* =========================================
+       SCREENTONE / HALFTONE DOTS (LEFT PANEL)
+       ========================================= */
+    .screentone-tl {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 34%;
+      height: 44%;
+      background-image: radial-gradient(rgba(255, 26, 108, 0.26) 2.2px, transparent 2.4px);
+      background-size: 16px 16px;
+      mask-image: linear-gradient(135deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 55%, transparent 85%);
+      -webkit-mask-image: linear-gradient(135deg, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.35) 55%, transparent 85%);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    .screentone-bl {
+      position: absolute;
+      bottom: 16px;
+      left: 0;
+      width: 28%;
+      height: 22%;
+      background-image: radial-gradient(rgba(17, 17, 17, 0.08) 1.5px, transparent 1.6px);
+      background-size: 10px 10px;
+      mask-image: linear-gradient(35deg, rgba(0,0,0,0.8) 0%, transparent 75%);
+      -webkit-mask-image: linear-gradient(35deg, rgba(0,0,0,0.8) 0%, transparent 75%);
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* =========================================
+       KONSEP UTAMA: DIAGONAL SPLIT TITLE SCREEN
+       ========================================= */
+    .title-screen-layer {
+      position: absolute;
+      inset: 0;
+      bottom: 16px;
+      z-index: 1;
+      clip-path: polygon(69% 0%, 100% 0%, 100% 100%, 49% 100%);
+      background: linear-gradient(180deg, #74C7F7 0%, #BFE7FF 52%, #74B56C 53%, #4A8B49 100%);
+      transition: background 0.35s ease;
+    }
+
+    /* Fallback Anime Sky & Mountain SVG */
+    .ts-fallback-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 0;
+    }
+
+    .ts-artwork {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+      filter: contrast(1.08) saturate(1.16);
+      z-index: 1;
+      transition: opacity 0.35s ease, transform 0.5s ease;
+    }
+
+    .title-screen-layer:hover .ts-artwork {
+      transform: scale(1.015);
+    }
+
+    /* Manga Screentone Edge Overlay over Title Screen */
+    .ts-screentone-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background-image:
+        radial-gradient(rgba(17, 17, 17, 0.14) 1px, transparent 1.2px),
+        linear-gradient(110deg, rgba(17, 17, 17, 0.25) 0%, transparent 18%);
+      background-size: 7px 7px, 100% 100%;
+      opacity: 0.55;
+    }
+
+    /* Diagonal Black Ink Divider Line */
+    .diagonal-divider-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: calc(100% - 16px);
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    /* =========================================
+       HEADER NAVIGATION BAR
+       ========================================= */
+    .top-header {
+      position: relative;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 24px 10px 24px;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .icon-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .circle-btn {
+      width: 42px;
+      height: 42px;
+      border-radius: 50%;
+      background: var(--paper);
+      border: 3px solid var(--ink);
+      box-shadow: 3.5px 3.5px 0 var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+    }
+
+    .circle-btn:hover {
+      background: var(--manga-yellow-bright);
+      transform: translate(-2px, -2px);
+      box-shadow: 5.5px 5.5px 0 var(--ink);
+    }
+
+    .circle-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 1.5px 1.5px 0 var(--ink);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+    }
+
+    .nav-link {
+      font-size: 1.15rem;
+      font-weight: 900;
+      color: var(--ink);
+      padding: 4px 2px 6px 2px;
+      position: relative;
+      letter-spacing: -0.01em;
+      transition: color 0.15s ease;
+    }
+
+    .nav-link::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 4px;
+      background: var(--ink);
+      border-radius: 2px;
+      transform: scaleX(0);
+      transform-origin: left;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .nav-link.active::after,
+    .nav-link:hover::after {
+      transform: scaleX(1);
+    }
+
+    .nav-link.active {
+      color: var(--ink);
+    }
+
+    .nav-link:hover {
+      color: var(--manga-pink-dark);
+    }
+
+    /* Header Right (Floating over diagonal sky) */
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      position: relative;
+    }
+
+    .user-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 16px 5px 6px;
+      border-radius: 999px;
+      background: var(--manga-yellow-bright);
+      border: 3.5px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      font-weight: 900;
+      font-size: 1rem;
+      letter-spacing: 0.03em;
+      transition: transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .user-badge:hover {
+      transform: translate(-1px, -1px);
+      box-shadow: 5.5px 5.5px 0 var(--ink);
+    }
+
+    .avatar-wrap {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #FFF6E5;
+      border: 2.5px solid var(--ink);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .menu-pill-btn {
+      padding: 8px 20px;
+      border-radius: 999px;
+      background: var(--paper);
+      border: 3.5px solid var(--ink);
+      box-shadow: 4px 4px 0 var(--ink);
+      font-weight: 900;
+      font-size: 1rem;
+      transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+    }
+
+    .menu-pill-btn:hover {
+      background: var(--manga-pink);
+      color: #fff;
+      transform: translate(-1px, -1px);
+      box-shadow: 5.5px 5.5px 0 var(--ink);
+    }
+
+    .menu-pill-btn:active {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 var(--ink);
+    }
+
+    /* Dropdown Menu Panel */
+    .menu-dropdown {
+      position: absolute;
+      top: calc(100% + 12px);
+      right: 0;
+      width: 210px;
+      background: var(--paper);
+      border: 3.5px solid var(--ink);
+      border-radius: 10px;
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 8px;
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      z-index: 60;
+    }
+
+    .menu-dropdown.open {
+      display: flex;
+      animation: popIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dropdown-item {
+      width: 100%;
+      text-align: left;
+      padding: 9px 12px;
+      border-radius: 6px;
+      font-weight: 800;
+      font-size: 0.9rem;
+      border: 2px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+
+    .dropdown-item:hover {
+      background: var(--manga-yellow);
+      border-color: var(--ink);
+    }
+
+    /* =========================================
+       LEFT PANEL — MAIN GAME INFO
+       ========================================= */
+    .left-content {
+      position: relative;
+      z-index: 10;
+      width: 48%;
+      padding: 24px 16px 36px 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      flex: 1;
+    }
+
+    .title-block {
+      position: relative;
+      margin-bottom: 14px;
+      max-width: 470px;
+    }
+
+    .game-title {
+      font-family: var(--font-title);
+      font-size: clamp(1.9rem, 3.15vw, 2.75rem);
+      line-height: 1.13;
+      color: var(--manga-yellow);
+      text-transform: uppercase;
+      letter-spacing: 0.01em;
+      -webkit-text-stroke: 2.8px var(--ink);
+      paint-order: stroke fill;
+      text-shadow:
+        4px 4px 0 var(--ink),
+        -1px -1px 0 var(--ink),
+        1px -1px 0 var(--ink),
+        -1px 1px 0 var(--ink);
+      user-select: none;
+    }
+
+    .game-title .line {
+      display: block;
+    }
+
+    /* Decorative Comic Doodles around Title */
+    .title-doodle {
+      position: absolute;
+      pointer-events: none;
+      filter: drop-shadow(2px 2px 0 rgba(17, 17, 17, 0.25));
+    }
+    .doodle-sparkle-1 { top: -18px; left: 268px; animation: twinkle 2.2s infinite ease-in-out; }
+    .doodle-leaf-1 { top: -6px; left: 288px; transform: rotate(15deg); }
+    .doodle-heart-1 { top: 8px; left: 326px; transform: rotate(-10deg); }
+    .doodle-leaf-2 { bottom: 26px; left: -24px; transform: rotate(-28deg); }
+    .doodle-sparkle-2 { bottom: 8px; right: 56px; animation: twinkle 2.6s 0.6s infinite ease-in-out; }
+    .doodle-heart-2 { bottom: 24px; right: 32px; transform: rotate(18deg); }
+
+    /* Engine Label */
+    .engine-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 24px;
+      font-weight: 900;
+      font-size: 1.05rem;
+      color: var(--manga-pink-dark);
+      letter-spacing: 0.01em;
+    }
+
+    /* =========================================
+       TOMBOL PLAY — TEMA SHOUNEN MANGA!
+       ========================================= */
+    .play-cta-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      width: fit-content;
+      margin-bottom: 30px;
+    }
+
+    .manga-play-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 13px 44px;
+      background-color: var(--manga-pink);
+      background-image:
+        radial-gradient(rgba(17, 17, 17, 0.26) 1.5px, transparent 1.6px),
+        linear-gradient(115deg, transparent 22%, rgba(255, 255, 255, 0.34) 22.5%, rgba(255, 255, 255, 0.34) 30%, transparent 30.5%, transparent 36%, rgba(255, 255, 255, 0.22) 36.5%, rgba(255, 255, 255, 0.22) 40%, transparent 40.5%);
+      background-size: 8px 8px, 100% 100%;
+      border: 4px solid var(--ink);
+      border-radius: 6px;
+      box-shadow: 7px 7px 0 var(--ink);
+      transform: skewX(-10deg) rotate(-1.5deg);
+      color: #FFFFFF;
+      font-family: var(--font-title);
+      font-size: 1.55rem;
+      letter-spacing: 0.06em;
+      text-shadow: 3px 3px 0 var(--ink);
+      -webkit-text-stroke: 1px var(--ink);
+      paint-order: stroke fill;
+      transition: transform 0.12s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.12s ease, background-color 0.15s ease;
+    }
+
+    .manga-play-btn > * {
+      transform: skewX(10deg);
+    }
+
+    .play-triangle {
+      width: 0;
+      height: 0;
+      border-top: 11px solid transparent;
+      border-bottom: 11px solid transparent;
+      border-left: 19px solid #FFFFFF;
+      filter: drop-shadow(2.5px 2.5px 0 var(--ink));
+    }
+
+    /* Katakana SFX Sticker "ドン!" */
+    .play-sfx-sticker {
+      position: absolute;
+      top: -18px;
+      right: -28px;
+      background: var(--manga-yellow-bright);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      box-shadow: 3px 3px 0 var(--ink);
+      padding: 2px 8px;
+      font-family: var(--font-title);
+      font-size: 0.85rem;
+      font-weight: 900;
+      transform: rotate(12deg);
+      pointer-events: none;
+      z-index: 4;
+      transition: transform 0.15s ease;
+    }
+
+    /* Speed Burst Ink Lines around Play button */
+    .play-burst-svg {
+      position: absolute;
+      left: -20px;
+      bottom: -14px;
+      width: 34px;
+      height: 30px;
+      pointer-events: none;
+      transition: transform 0.15s ease;
+    }
+
+    .manga-play-btn:hover {
+      background-color: #FF2E7A;
+      transform: skewX(-10deg) rotate(-1.5deg) translate(-3px, -3px);
+      box-shadow: 10px 10px 0 var(--ink);
+    }
+
+    .play-cta-wrap:hover .play-sfx-sticker {
+      transform: rotate(18deg) scale(1.1);
+    }
+
+    .play-cta-wrap:hover .play-burst-svg {
+      transform: translate(-3px, 2px) scale(1.08);
+    }
+
+    .manga-play-btn:active {
+      transform: skewX(-10deg) rotate(-1.5deg) translate(4px, 4px);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    /* Action Links List below Play */
+    .action-list {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 2px;
+    }
+
+    .action-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 7px 12px 7px 8px;
+      margin-left: -8px;
+      border: 2.5px solid transparent;
+      border-radius: 8px;
+      font-size: 1.05rem;
+      font-weight: 900;
+      letter-spacing: 0.02em;
+      color: var(--ink);
+      transition: background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
+    }
+
+    .action-item:hover {
+      background: var(--manga-yellow-bright);
+      border-color: var(--ink);
+      box-shadow: 3.5px 3.5px 0 var(--ink);
+      transform: translate(-2px, -1px);
+    }
+
+    .beta-badge {
+      display: inline-block;
+      background: #1B2838;
+      color: #FFFFFF;
+      font-size: 0.68rem;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 4px;
+      border: 2px solid var(--ink);
+      letter-spacing: 0.05em;
+      vertical-align: middle;
+    }
+
+    /* =========================================
+       CENTER SPEECH BUBBLE (OVERLAPPING SEAM)
+       ========================================= */
+    .speech-bubble-wrap {
+      position: absolute;
+      left: 38.5%;
+      top: 13.5%;
+      width: 31%;
+      max-width: 375px;
+      min-width: 270px;
+      z-index: 22;
+      pointer-events: none;
+      filter: drop-shadow(5px 5px 0 rgba(17, 17, 17, 0.92));
+      transition: transform 0.25s ease;
+    }
+
+    .speech-bubble-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .speech-text {
+      position: absolute;
+      inset: 14% 12% 24% 12%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-family: var(--font-comic);
+      font-weight: 700;
+      font-style: italic;
+      color: var(--ink);
+    }
+
+    .speech-main {
+      font-family: var(--font-sfx);
+      font-style: normal;
+      font-size: clamp(2.15rem, 3.6vw, 3.1rem);
+      line-height: 0.98;
+      letter-spacing: 0.04em;
+      transform: skewX(-6deg);
+      color: var(--ink);
+    }
+
+    .speech-author {
+      align-self: flex-end;
+      margin-top: 8px;
+      margin-right: 4%;
+      font-family: var(--font-comic);
+      font-weight: 700;
+      font-style: italic;
+      font-size: clamp(0.95rem, 1.3vw, 1.2rem);
+      letter-spacing: 0.04em;
+      color: var(--ink);
+    }
+
+    /* =========================================
+       RIGHT BOTTOM: TILTED "TITLE SCREEN" BANNER
+       ========================================= */
+    .ts-banner-wrap {
+      position: absolute;
+      left: 53.5%;
+      bottom: 42px;
+      z-index: 20;
+      transform: rotate(-6.5deg);
+      pointer-events: none;
+    }
+
+    .ts-banner-box {
+      position: relative;
+      background: var(--paper);
+      border: 4px solid var(--ink);
+      padding: 12px 30px 12px 26px;
+      box-shadow: 7px 7px 0 var(--ink);
+      z-index: 2;
+    }
+
+    .ts-banner-text {
+      font-family: var(--font-title);
+      font-size: clamp(1.35rem, 2.35vw, 2.15rem);
+      letter-spacing: 0.03em;
+      color: var(--ink);
+      white-space: nowrap;
+      line-height: 1;
+    }
+
+    /* Comic Bush / Mountain Peaks Accent behind banner */
+    .ts-banner-peaks {
+      position: absolute;
+      right: -28px;
+      bottom: -14px;
+      width: 118px;
+      height: 52px;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* =========================================
+       RIGHT SIDEBAR: "DAFTAR" CARD
+       ========================================= */
+    .daftar-panel {
+      position: absolute;
+      right: 22px;
+      top: 52%;
+      transform: translateY(-48%);
+      width: 146px;
+      background: var(--paper);
+      border: 3.5px solid var(--ink);
+      border-radius: 12px;
+      box-shadow: 5px 5px 0 var(--ink);
+      padding: 10px 9px 12px 9px;
+      z-index: 25;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .daftar-heading {
+      font-family: var(--font-ui);
+      font-size: 0.85rem;
+      font-weight: 900;
+      letter-spacing: 0.04em;
+      text-align: center;
+      color: var(--ink);
+      padding-bottom: 4px;
+      border-bottom: 2.5px dashed rgba(17, 17, 17, 0.2);
+    }
+
+    .daftar-card {
+      width: 100%;
+      text-align: left;
+      background: var(--paper);
+      border: 2.5px solid var(--ink);
+      border-radius: 8px;
+      padding: 4px 4px 7px 4px;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease, background 0.14s ease;
+    }
+
+    .daftar-card:hover {
+      transform: translate(-2px, -2px);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    .daftar-card.active {
+      background: #FFF9D6;
+      border: 3px solid var(--manga-pink);
+      box-shadow: 3px 3px 0 var(--ink);
+    }
+
+    .daftar-thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      border-radius: 5px;
+      overflow: hidden;
+      border: 2px solid var(--ink);
+      background: linear-gradient(135deg, #8CD3FF, #84C97D);
+    }
+
+    .daftar-thumb {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .daftar-badge {
+      position: absolute;
+      left: 4px;
+      bottom: 4px;
+      background: var(--paper);
+      color: var(--ink);
+      border: 2px solid var(--ink);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.65rem;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+      box-shadow: 1.5px 1.5px 0 var(--ink);
+    }
+
+    .daftar-card.active .daftar-badge {
+      background: var(--manga-yellow-bright);
+    }
+
+    .daftar-label {
+      margin-top: 5px;
+      padding: 0 3px;
+      font-size: 0.8rem;
+      font-weight: 900;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* =========================================
+       COMIC POP TOAST / ACTION MODAL
+       ========================================= */
+    .manga-toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%) translateY(120px) rotate(-1.5deg);
+      background: var(--manga-yellow-bright);
+      color: var(--ink);
+      border: 4px solid var(--ink);
+      box-shadow: 6px 6px 0 var(--ink);
+      padding: 12px 24px;
+      font-family: var(--font-title);
+      font-size: 1rem;
+      letter-spacing: 0.03em;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+
+    .manga-toast.show {
+      transform: translateX(-50%) translateY(0) rotate(-1.5deg);
+      opacity: 1;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(17, 17, 17, 0.62);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 90;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+      animation: fadeIn 0.15s ease;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: var(--paper);
+      border: 4px solid var(--ink);
+      border-radius: 12px;
+      box-shadow: 8px 8px 0 var(--ink);
+      overflow: hidden;
+      animation: popIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-header {
+      background: var(--manga-pink);
+      color: #FFFFFF;
+      padding: 14px 18px;
+      border-bottom: 4px solid var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-title);
+      font-size: 1.05rem;
+      letter-spacing: 0.03em;
+      text-shadow: 2px 2px 0 var(--ink);
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      background: var(--paper);
+      color: var(--ink);
+      border: 3px solid var(--ink);
+      box-shadow: 2px 2px 0 var(--ink);
+      font-weight: 900;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .modal-body {
+      padding: 20px 18px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      line-height: 1.5;
+    }
+
+    .modal-footer {
+      padding: 12px 18px 16px 18px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    .modal-btn {
+      padding: 8px 18px;
+      border: 3px solid var(--ink);
+      border-radius: 6px;
+      box-shadow: 3px 3px 0 var(--ink);
+      font-weight: 900;
+      background: var(--manga-yellow-bright);
+    }
+
+    /* =========================================
+       ANIMATIONS
+       ========================================= */
+    @keyframes twinkle {
+      0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+      50% { transform: scale(1.22) rotate(12deg); opacity: 0.78; }
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      0% { opacity: 0; }
+      100% { opacity: 1; }
+    }
+
+    /* =========================================
+       RESPONSIVE BREAKPOINTS (TABLET / MOBILE)
+       ========================================= */
+    @media (max-width: 980px) {
+      .launcher {
+        aspect-ratio: auto;
+        min-height: 620px;
+      }
+      .top-header {
+        padding: 14px 16px;
+      }
+      .header-left {
+        gap: 14px;
+      }
+      .nav-links {
+        gap: 14px;
+      }
+      .nav-link {
+        font-size: 0.98rem;
+      }
+      .left-content {
+        width: 52%;
+        padding: 18px 12px 32px 24px;
+      }
+      .speech-bubble-wrap {
+        left: 41%;
+        top: 15%;
+        min-width: 220px;
+      }
+      .daftar-panel {
+        width: 124px;
+        right: 12px;
+      }
+      .ts-banner-wrap {
+        left: 50%;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .launcher {
+        min-height: auto;
+      }
+      .title-screen-layer {
+        position: relative;
+        height: 280px;
+        clip-path: polygon(0 12%, 100% 0, 100% 100%, 0 100%);
+        order: 3;
+      }
+      .diagonal-divider-svg {
+        display: none;
+      }
+      .left-content {
+        width: 100%;
+        padding: 20px 22px 24px 22px;
+        order: 2;
+      }
+      .speech-bubble-wrap {
+        position: relative;
+        left: auto;
+        top: auto;
+        margin: -18px auto -24px auto;
+        width: 82%;
+        max-width: 320px;
+        order: 2;
+      }
+      .ts-banner-wrap {
+        left: 16px;
+        bottom: 34px;
+      }
+      .daftar-panel {
+        position: relative;
+        right: auto;
+        top: auto;
+        transform: none;
+        width: calc(100% - 32px);
+        margin: 16px auto 34px auto;
+        flex-direction: row;
+        order: 4;
+      }
+      .daftar-heading {
+        writing-mode: vertical-rl;
+        transform: rotate(180deg);
+        border-bottom: none;
+        border-left: 2.5px dashed rgba(17,17,17,0.2);
+        padding: 0 4px;
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="launcher-wrapper">
+    <main class="launcher" id="launcher">
+      <!-- Halftone / Screentone Effects on Left White Manga Paper -->
+      <div class="screentone-tl" aria-hidden="true"></div>
+      <div class="screentone-bl" aria-hidden="true"></div>
+
+      <!-- =====================================
+           DIAGONAL SPLIT TITLE SCREEN (RIGHT)
+           ===================================== -->
+      <section class="title-screen-layer" id="titleScreenLayer" aria-label="Area Title Screen">
+        <!-- Fallback Anime Mountains SVG (if offline) -->
+        <svg class="ts-fallback-svg" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#5DB9F5" />
+              <stop offset="60%" stop-color="#C8EDFF" />
+              <stop offset="100%" stop-color="#EBF8FF" />
+            </linearGradient>
+          </defs>
+          <rect width="1000" height="700" fill="url(#skyGrad)" />
+          <!-- Clouds -->
+          <path d="M540 160 C560 120 620 120 640 155 C670 135 725 145 735 180 C760 185 770 215 740 225 L520 225 C495 215 505 170 540 160 Z" fill="#FFFFFF" opacity="0.92" />
+          <path d="M770 110 C785 80 835 80 855 108 C880 95 925 105 930 135 L745 135 C730 120 745 110 770 110 Z" fill="#FFFFFF" opacity="0.88" />
+          <!-- Distant Mountains -->
+          <path d="M400 500 L560 320 L690 440 L820 290 L1000 470 L1000 700 L400 700 Z" fill="#6BB08C" />
+          <path d="M460 560 L630 390 L790 510 L950 380 L1000 440 L1000 700 L460 700 Z" fill="#529659" />
+          <!-- Winding Path -->
+          <path d="M740 430 Q680 480 730 530 T640 700 L770 700 Q810 580 755 520 T760 430 Z" fill="#E3CE9E" stroke="#4D6B44" stroke-width="3" />
+        </svg>
+
+        <!-- Active Title Screen Image from Public CDN -->
+        <img
+          id="tsArtwork"
+          class="ts-artwork"
+          src="https://picsum.photos/id/1018/1000/800"
+          alt="Title Screen Artwork"
+          onerror="this.style.opacity='0'"
+        />
+        <div class="ts-screentone-overlay" aria-hidden="true"></div>
+      </section>
+
+      <!-- Diagonal Sharp Black Ink Divider Line (from ~69% top to ~49% bottom) -->
+      <svg class="diagonal-divider-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <line x1="69" y1="0" x2="49" y2="100" stroke="#111111" stroke-width="0.65" />
+      </svg>
+
+      <!-- =====================================
+           HEADER NAVIGATION BAR
+           ===================================== -->
+      <header class="top-header">
+        <div class="header-left">
+          <div class="icon-btn-group">
+            <button class="circle-btn" id="quickAddBtn" title="Tambah Cepat" aria-label="Tambah Game Cepat">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="3.2" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19" />
+                <line x1="5" y1="12" x2="19" y2="12" />
+              </svg>
+            </button>
+            <button class="circle-btn" id="settingsBtn" title="Pengaturan Launcher" aria-label="Pengaturan">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111111" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3" fill="#111111" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+              </svg>
+            </button>
+          </div>
+
+          <nav class="nav-links" aria-label="Navigasi Utama">
+            <button class="nav-link active" data-tab="Beranda">Beranda</button>
+            <button class="nav-link" data-tab="Game">Game</button>
+            <button class="nav-link" data-tab="Jelajah">Jelajah</button>
+          </nav>
+        </div>
+
+        <div class="header-right">
+          <!-- Yellow User Badge CAKMAN -->
+          <button class="user-badge" id="profileBtn" aria-label="Profil CAKMAN">
+            <span class="avatar-wrap">
+              <!-- Chibi Manga Avatar SVG -->
+              <svg viewBox="0 0 40 40" width="32" height="32" aria-hidden="true">
+                <circle cx="20" cy="22" r="11" fill="#FFE0C2" stroke="#111" stroke-width="2" />
+                <!-- Hair -->
+                <path d="M8 21 C8 10 32 10 32 21 L30 17 L25 19 L21 15 L17 19 L12 16 Z" fill="#4A3528" stroke="#111" stroke-width="1.8" stroke-linejoin="round" />
+                <!-- Eyes -->
+                <ellipse cx="16" cy="23" rx="1.6" ry="2.2" fill="#111" />
+                <ellipse cx="24" cy="23" rx="1.6" ry="2.2" fill="#111" />
+                <circle cx="15.5" cy="22.1" r="0.6" fill="#fff" />
+                <circle cx="23.5" cy="22.1" r="0.6" fill="#fff" />
+                <!-- Blush & Smile -->
+                <ellipse cx="13" cy="26" rx="1.8" ry="1" fill="#FF8FA3" />
+                <ellipse cx="27" cy="26" rx="1.8" ry="1" fill="#FF8FA3" />
+                <path d="M18 26.8 Q20 28.8 22 26.8" fill="none" stroke="#111" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+            </span>
+            <span>CAKMAN</span>
+          </button>
+
+          <!-- White Menu Pill Button -->
+          <button class="menu-pill-btn" id="menuBtn" aria-expanded="false" aria-controls="menuDropdown">
+            Menu
+          </button>
+
+          <!-- Comic Panel Dropdown Menu -->
+          <div class="menu-dropdown" id="menuDropdown" role="menu">
+            <button class="dropdown-item" data-action="Profil Saya">Profil CAKMAN <span>★</span></button>
+            <button class="dropdown-item" data-action="Mode Komik Gelap">Tema Screentone <span>◐</span></button>
+            <button class="dropdown-item" data-action="Buka Folder Save">Folder Save <span>▸</span></button>
+            <button class="dropdown-item" data-action="Tentang Launcher">Tentang <span>?</span></button>
+          </div>
+        </div>
+      </header>
+
+      <!-- =====================================
+           LEFT PANEL — GAME TITLE & SHOUNEN PLAY
+           ===================================== -->
+      <section class="left-content">
+        <div class="title-block">
+          <!-- Decorative Manga Doodles -->
+          <svg class="title-doodle doodle-sparkle-1" width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 1 L14.5 9.5 L23 12 L14.5 14.5 L12 23 L9.5 14.5 L1 12 L9.5 9.5 Z" fill="#FFD12A" stroke="#111" stroke-width="1.8" />
+          </svg>
+          <svg class="title-doodle doodle-leaf-1" width="32" height="26" viewBox="0 0 36 28" aria-hidden="true">
+            <path d="M4 22 C8 6 24 2 32 4 C28 18 16 26 4 22 Z" fill="#63C74D" stroke="#111" stroke-width="2.4" stroke-linejoin="round" />
+            <path d="M5 21 Q16 14 29 6" fill="none" stroke="#111" stroke-width="2" />
+          </svg>
+          <svg class="title-doodle doodle-heart-1" width="22" height="20" viewBox="0 0 24 22" aria-hidden="true">
+            <path d="M12 20 C12 20 2 13.5 2 6.8 C2 3.4 4.8 1 8 1 C9.8 1 11.4 2 12 3.4 C12.6 2 14.2 1 16 1 C19.2 1 22 3.4 22 6.8 C22 13.5 12 20 12 20 Z" fill="#FF5E8A" stroke="#111" stroke-width="2.2" />
+          </svg>
+          <svg class="title-doodle doodle-leaf-2" width="26" height="22" viewBox="0 0 36 28" aria-hidden="true">
+            <path d="M4 22 C8 6 24 2 32 4 C28 18 16 26 4 22 Z" fill="#63C74D" stroke="#111" stroke-width="2.4" stroke-linejoin="round" />
+            <path d="M5 21 Q16 14 29 6" fill="none" stroke="#111" stroke-width="2" />
+          </svg>
+          <svg class="title-doodle doodle-sparkle-2" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 1 L14.5 9.5 L23 12 L14.5 14.5 L12 23 L9.5 14.5 L1 12 L9.5 9.5 Z" fill="#FFD12A" stroke="#111" stroke-width="1.8" />
+          </svg>
+          <svg class="title-doodle doodle-heart-2" width="18" height="16" viewBox="0 0 24 22" aria-hidden="true">
+            <path d="M12 20 C12 20 2 13.5 2 6.8 C2 3.4 4.8 1 8 1 C9.8 1 11.4 2 12 3.4 C12.6 2 14.2 1 16 1 C19.2 1 22 3.4 22 6.8 C22 13.5 12 20 12 20 Z" fill="#FF5E8A" stroke="#111" stroke-width="2.2" />
+          </svg>
+
+          <h1 class="game-title" id="gameTitle">
+            <span class="line">PELUK DAN</span>
+            <span class="line">PERLUAS! KEBUN</span>
+            <span class="line">ONII-CHAN...</span>
+          </h1>
+        </div>
+
+        <!-- Engine Label -->
+        <div class="engine-row" id="gameEngineRow">
+          <svg width="24" height="22" viewBox="0 0 24 22" fill="none" aria-hidden="true">
+            <path d="M5 4 H19 V12 H21 V15 H18 V18 H15 V15 H9 V18 H6 V15 H3 V12 H5 V4 Z" fill="#D81B60" stroke="#111" stroke-width="1.8" stroke-linejoin="round" />
+            <rect x="7" y="7" width="3" height="3" fill="#FFFFFF" />
+            <rect x="14" y="7" width="3" height="3" fill="#FFFFFF" />
+          </svg>
+          <span id="gameEngineText">RPG Maker MZ</span>
+        </div>
+
+        <!-- SHOUNEN MANGA PLAY BUTTON -->
+        <div class="play-cta-wrap">
+          <span class="play-sfx-sticker" aria-hidden="true">ドン!</span>
+          <svg class="play-burst-svg" viewBox="0 0 40 34" aria-hidden="true">
+            <line x1="22" y1="6" x2="4" y2="2" stroke="#111" stroke-width="3.5" stroke-linecap="round" />
+            <line x1="26" y1="16" x2="2" y2="20" stroke="#111" stroke-width="3.5" stroke-linecap="round" />
+            <line x1="30" y1="24" x2="14" y2="32" stroke="#111" stroke-width="3.5" stroke-linecap="round" />
+          </svg>
+          <button class="manga-play-btn" id="playBtn">
+            <span class="play-triangle" aria-hidden="true"></span>
+            <span>PLAY</span>
+          </button>
+        </div>
+
+        <!-- Action Menu List -->
+        <div class="action-list">
+          <button class="action-item" data-modal="plugin">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#1E293B" stroke="#111" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 10h-2V7a2 2 0 0 0-2-2h-3V3a2 2 0 1 0-4 0v2H5a2 2 0 0 0-2 2v3h2a2 2 0 1 1 0 4H3v3a2 2 0 0 0 2 2h3v-2a2 2 0 1 1 4 0v2h3a2 2 0 0 0 2-2v-3h2a2 2 0 1 0 0-4Z" />
+            </svg>
+            <span>PLUGIN MANAGER</span>
+            <span class="beta-badge">BETA</span>
+          </button>
+
+          <button class="action-item" data-modal="pergame">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="#1E293B" stroke="#111" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
+            </svg>
+            <span>PENGATURAN PER GAME</span>
+          </button>
+
+          <button class="action-item" data-modal="addgame">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="3.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+            <span>TAMBAH GAME</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- =====================================
+           CENTER MANGA SPEECH BUBBLE
+           ===================================== -->
+      <div class="speech-bubble-wrap" id="speechBubble">
+        <svg class="speech-bubble-svg" viewBox="0 0 380 280" fill="none" aria-hidden="true">
+          <!-- Speed / Shout Motion Lines Outside Bubble -->
+          <line x1="22" y1="68" x2="54" y2="48" stroke="#111" stroke-width="3.2" stroke-linecap="round" />
+          <line x1="12" y1="88" x2="46" y2="70" stroke="#111" stroke-width="3.2" stroke-linecap="round" />
+          <line x1="296" y1="20" x2="278" y2="52" stroke="#111" stroke-width="3.2" stroke-linecap="round" />
+          <line x1="318" y1="32" x2="294" y2="58" stroke="#111" stroke-width="3.2" stroke-linecap="round" />
+          <line x1="58" y1="210" x2="36" y2="236" stroke="#111" stroke-width="3.2" stroke-linecap="round" />
+          <line x1="74" y1="222" x2="56" y2="246" stroke="#111" stroke-width="3.2" stroke-linecap="round" />
+
+          <!-- Bubble Main Body with Sharp Tail pointing toward right-bottom mountain -->
+          <path
+            d="M196 34 C94 34 28 84 28 140 C28 192 92 234 196 234 C214 234 232 232 248 228 L286 268 L280 218 C326 200 356 172 356 140 C356 84 288 34 196 34 Z"
+            fill="#FFFFFF"
+            stroke="#111111"
+            stroke-width="6"
+            stroke-linejoin="round"
+          />
+
+          <!-- Small inner shout lines near text -->
+          <line x1="88" y1="90" x2="104" y2="96" stroke="#111" stroke-width="3" stroke-linecap="round" />
+          <line x1="94" y1="74" x2="108" y2="84" stroke="#111" stroke-width="3" stroke-linecap="round" />
+          <line x1="268" y1="142" x2="286" y2="140" stroke="#111" stroke-width="3" stroke-linecap="round" />
+          <line x1="266" y1="154" x2="284" y2="158" stroke="#111" stroke-width="3" stroke-linecap="round" />
+        </svg>
+
+        <div class="speech-text">
+          <div class="speech-main" id="quoteText">I-AM<br />ATOMIC</div>
+          <div class="speech-author" id="quoteAuthor">- SHADOW</div>
+        </div>
+      </div>
+
+      <!-- =====================================
+           TILTED "TITLE SCREEN" BANNER
+           ===================================== -->
+      <div class="ts-banner-wrap">
+        <div class="ts-banner-box">
+          <div class="ts-banner-text">TITLE SCREEN</div>
+        </div>
+        <!-- Comic Ink Mountain Peaks Silhouette -->
+        <svg class="ts-banner-peaks" viewBox="0 0 120 56" aria-hidden="true">
+          <path d="M6 52 L42 16 L66 38 L86 20 L114 52 Z" fill="#4BA865" stroke="#111" stroke-width="4" stroke-linejoin="round" />
+          <path d="M35 23 L42 16 L49 23 L44 21 L42 24 L40 21 Z" fill="#FFFFFF" />
+          <path d="M79 27 L86 20 L93 27 L88 25 L86 28 L84 25 Z" fill="#FFFFFF" />
+        </svg>
+      </div>
+
+      <!-- =====================================
+           RIGHT SIDEBAR: "DAFTAR"
+           ===================================== -->
+      <aside class="daftar-panel" aria-label="Daftar Game">
+        <div class="daftar-heading">DAFTAR</div>
+
+        <button class="daftar-card active" data-game="0" id="cardGame0">
+          <div class="daftar-thumb-wrap">
+            <img
+              class="daftar-thumb"
+              src="https://picsum.photos/id/1015/320/180"
+              alt="Game 1 Thumbnail"
+              onerror="this.style.opacity='0'"
+            />
+            <span class="daftar-badge">GAME 1</span>
+          </div>
+          <div class="daftar-label">Peluk dan</div>
+        </button>
+
+        <button class="daftar-card" data-game="1" id="cardGame1">
+          <div class="daftar-thumb-wrap">
+            <img
+              class="daftar-thumb"
+              src="https://picsum.photos/id/1036/320/180"
+              alt="Game 2 Thumbnail"
+              onerror="this.style.opacity='0'"
+            />
+            <span class="daftar-badge">GAME 2</span>
+          </div>
+          <div class="daftar-label">Taiwan love</div>
+        </button>
+      </aside>
+
+      <!-- Bottom Magenta Strip -->
+      <div class="bottom-strip" aria-hidden="true"></div>
+    </main>
+  </div>
+
+  <!-- Toast Popup for Play / Actions -->
+  <div class="manga-toast" id="mangaToast" role="status" aria-live="polite"></div>
+
+  <!-- Simple Comic Modal for Launcher Actions -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span id="modalTitle">INFO</span>
+        <button class="modal-close" id="modalCloseBtn" aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer">
+        <button class="modal-btn" id="modalOkBtn">OK! (了解)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================
+    // DATA GAME UNTUK LAUNCHER
+    // =========================================
+    const games = [
+      {
+        id: 0,
+        titleLines: ['PELUK DAN', 'PERLUAS! KEBUN', 'ONII-CHAN...'],
+        engine: 'RPG Maker MZ',
+        artwork: 'https://picsum.photos/id/1018/1000/800',
+        quoteHtml: 'I-AM<br />ATOMIC',
+        author: '- SHADOW',
+        shortName: 'Peluk dan Perluas! Kebun Onii-Chan...'
+      },
+      {
+        id: 1,
+        titleLines: ['TAIWAN LOVE', 'STORY:', 'SENJA DI TAIPEI'],
+        engine: 'Ren\'Py Visual Novel',
+        artwork: 'https://picsum.photos/id/1036/1000/800',
+        quoteHtml: 'CINTA TAK<br />BUTUH ALASAN',
+        author: '- PROLOG',
+        shortName: 'Taiwan Love Story'
+      }
+    ];
+
+    let activeGameIndex = 0;
+
+    // Elements
+    const gameTitleEl = document.getElementById('gameTitle');
+    const gameEngineTextEl = document.getElementById('gameEngineText');
+    const tsArtworkEl = document.getElementById('tsArtwork');
+    const quoteTextEl = document.getElementById('quoteText');
+    const quoteAuthorEl = document.getElementById('quoteAuthor');
+    const speechBubbleEl = document.getElementById('speechBubble');
+    const daftarCards = document.querySelectorAll('.daftar-card');
+    const navLinks = document.querySelectorAll('.nav-link');
+    const menuBtn = document.getElementById('menuBtn');
+    const menuDropdown = document.getElementById('menuDropdown');
+    const playBtn = document.getElementById('playBtn');
+    const mangaToast = document.getElementById('mangaToast');
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalBody = document.getElementById('modalBody');
+    const modalCloseBtn = document.getElementById('modalCloseBtn');
+    const modalOkBtn = document.getElementById('modalOkBtn');
+
+    let toastTimer = null;
+
+    // Show Comic Toast
+    function showToast(message) {
+      mangaToast.textContent = message;
+      mangaToast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        mangaToast.classList.remove('show');
+      }, 2500);
+    }
+
+    // Show Comic Modal
+    function openModal(title, htmlContent) {
+      modalTitle.textContent = title;
+      modalBody.innerHTML = htmlContent;
+      modalBackdrop.classList.add('open');
+    }
+
+    function closeModal() {
+      modalBackdrop.classList.remove('open');
+    }
+
+    // Switch Active Game from DAFTAR
+    function selectGame(index) {
+      const game = games[index];
+      if (!game) return;
+      activeGameIndex = index;
+
+      // Update active card border
+      daftarCards.forEach((card, i) => {
+        card.classList.toggle('active', i === index);
+      });
+
+      // Update Title lines
+      gameTitleEl.innerHTML = game.titleLines
+        .map((line) => `<span class="line">${line}</span>`)
+        .join('');
+
+      // Update Engine text
+      gameEngineTextEl.textContent = game.engine;
+
+      // Update Title Screen artwork with smooth fade
+      tsArtworkEl.style.opacity = '0.2';
+      setTimeout(() => {
+        tsArtworkEl.src = game.artwork;
+        tsArtworkEl.onload = () => { tsArtworkEl.style.opacity = '1'; };
+        tsArtworkEl.onerror = () => { tsArtworkEl.style.opacity = '0'; };
+      }, 120);
+
+      // Update Speech Bubble with comic pop effect
+      speechBubbleEl.style.transform = 'scale(0.95)';
+      setTimeout(() => {
+        quoteTextEl.innerHTML = game.quoteHtml;
+        quoteAuthorEl.textContent = game.author;
+        speechBubbleEl.style.transform = 'scale(1)';
+      }, 120);
+
+      showToast(`GAME ${index + 1} DIPILIH! — ピック!`);
+    }
+
+    daftarCards.forEach((card) => {
+      card.addEventListener('click', () => {
+        const idx = Number(card.dataset.game);
+        selectGame(idx);
+      });
+    });
+
+    // Top Navigation Tabs
+    navLinks.forEach((link) => {
+      link.addEventListener('click', () => {
+        navLinks.forEach((l) => l.classList.remove('active'));
+        link.classList.add('active');
+        showToast(`Tab: ${link.dataset.tab}`);
+      });
+    });
+
+    // Dropdown Menu Toggle
+    menuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const isOpen = menuDropdown.classList.toggle('open');
+      menuBtn.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    document.addEventListener('click', () => {
+      menuDropdown.classList.remove('open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+    });
+
+    menuDropdown.querySelectorAll('.dropdown-item').forEach((item) => {
+      item.addEventListener('click', () => {
+        showToast(`${item.dataset.action} dibuka!`);
+      });
+    });
+
+    // Play Button Action
+    playBtn.addEventListener('click', () => {
+      const current = games[activeGameIndex];
+      showToast(`MEMULAI GAME! — ドドン! (${current.shortName})`);
+    });
+
+    // Header Quick Buttons
+    document.getElementById('quickAddBtn').addEventListener('click', () => {
+      openModal(
+        'TAMBAH GAME CEPAT',
+        'Pilih file executable (<code>.exe</code>) atau folder proyek game RPG Maker / Ren\'Py untuk ditambahkan ke panel <strong>DAFTAR</strong>.'
+      );
+    });
+
+    document.getElementById('settingsBtn').addEventListener('click', () => {
+      openModal(
+        'PENGATURAN LAUNCHER',
+        'Tema aktif: <strong>Komik Jepang (Neo-Manga Screentone)</strong>.<br/>Resolusi target: <strong>16:9 Responsif</strong>.<br/>Efek suara klik: <strong>Aktif</strong>.'
+      );
+    });
+
+    document.getElementById('profileBtn').addEventListener('click', () => {
+      openModal(
+        'PROFIL: CAKMAN',
+        'Level Launcher: <strong>Lv. 99 (Otaku Architect)</strong><br/>Total Koleksi: <strong>2 Game</strong><br/>Quote Favorit: <em>"I-AM ATOMIC" — Shadow</em>'
+      );
+    });
+
+    // Action List Modals
+    document.querySelectorAll('.action-item').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.modal;
+        if (type === 'plugin') {
+          openModal(
+            'PLUGIN MANAGER (BETA)',
+            'Daftar plugin aktif untuk <strong>' + games[activeGameIndex].shortName + '</strong>:<br/>• ScreentoneOverlay.js (ON)<br/>• MangaDialogueBox.js (ON)<br/>• FastSaveSystem.js (ON)'
+          );
+        } else if (type === 'pergame') {
+          openModal(
+            'PENGATURAN PER GAME',
+            'Konfigurasi khusus untuk <strong>' + games[activeGameIndex].shortName + '</strong>:<br/>• Engine: <strong>' + games[activeGameIndex].engine + '</strong><br/>• Mode Layar: <strong>Fullscreen Borderless</strong><br/>• Akselerasi Hardware: <strong>Aktif</strong>'
+          );
+        } else if (type === 'addgame') {
+          openModal(
+            'TAMBAH GAME BARU',
+            'Seret & lepas folder game ke sini untuk mendaftarkan game baru ke launcher bergaya komik Jepang ini.'
+          );
+        }
+      });
+    });
+
+    // Close Modal
+    modalCloseBtn.addEventListener('click', closeModal);
+    modalOkBtn.addEventListener('click', closeModal);
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+  </script>
+</body>
+</html>

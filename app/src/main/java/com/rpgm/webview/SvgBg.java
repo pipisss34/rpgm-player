@@ -249,7 +249,25 @@ final class SvgBg {
                 paint.setStrokeWidth(f(el.at, "stroke-width", 1f));
                 paint.setColor(color(stroke, Color.BLACK));
                 paint.setAlpha(alpha255(strokeOp * op));
+                // stroke-dasharray: garis putus-putus (grid kertas tema
+                // Comic/Brutal, vertikal putus-putus horizontal utuh)
+                String dash = el.at.get("stroke-dasharray");
+                if (dash != null && !"none".equals(dash)) {
+                    java.util.List<Float> nums = new java.util.ArrayList<>();
+                    Matcher m = NUM.matcher(dash);
+                    while (m.find()) nums.add(Float.parseFloat(m.group()));
+                    if (nums.size() >= 2) {
+                        float[] iv = new float[nums.size() % 2 == 0
+                                ? nums.size() : nums.size() * 2];
+                        for (int i = 0; i < iv.length; i++) {
+                            iv[i] = Math.max(0.1f, nums.get(i % nums.size()));
+                        }
+                        paint.setPathEffect(
+                                new android.graphics.DashPathEffect(iv, 0));
+                    }
+                }
                 cv.drawPath(path, paint);
+                paint.setPathEffect(null);
             }
         } else if ("text".equals(el.tag)) {
             paint.setTextSize(f(el.at, "font-size", 16f));

@@ -12,6 +12,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.Icon;
 import android.net.Uri;
 import android.os.Build;
@@ -24,6 +25,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.webkit.WebStorage;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -34,6 +38,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -65,6 +70,9 @@ public class LauncherActivity extends Activity {
     private TextView topInfo;
     private HorizontalScrollView hsv;
     private View plusSlideCard;
+    private WebView comicWeb;
+    private View chromeTop;
+    private View chromeNav;
 
     private List<GameStore.Game> games = new ArrayList<>();
     private final java.util.Set<String> missing = new java.util.HashSet<>();
@@ -319,7 +327,8 @@ public class LauncherActivity extends Activity {
             nav.setOrientation(LinearLayout.HORIZONTAL);
             nav.setGravity(Gravity.CENTER);
             nav.setPadding(dp(10), dp(6), dp(10), dp(10));
-            nav.setBackground(UiTheme.panel(this, false));
+            if (brutal()) nav.setBackgroundColor(Color.rgb(255, 230, 0));
+            else nav.setBackground(UiTheme.panel(this, false));
             String[] menus = {"Beranda", "Game", "Jelajah"};
             for (int i = 0; i < menus.length; i++) {
                 nav.addView(navLabel(menus[i], i),
@@ -413,6 +422,7 @@ public class LauncherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (comicWeb != null) { comicWeb.destroy(); comicWeb = null; }
         ui.removeCallbacksAndMessages(null);
         io.shutdownNow();
         super.onDestroy();
@@ -440,7 +450,9 @@ public class LauncherActivity extends Activity {
         titleViews.clear();
         missing.clear();
         cur = -1;
+        if (comicWeb != null) { comicWeb.destroy(); comicWeb = null; }
         content.removeAllViews();
+        updateComicChrome();
         try {
             topInfo.setText(games.size() + " game");
         } catch (RuntimeException ignored) {
@@ -465,7 +477,7 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < games.size(); i++) {
             final GameStore.Game g = games.get(i);
             final int idx = i;
-            if (!GameCovers.file(this, g.id).isFile()) {
+            if (!GameCovers.file(this, g.id).isFile() || GameCovers.needsTitle(this, g.id)) {
                 ioRun(() -> {
                     try {
                         SafGameSource s = new SafGameSource(this, Uri.parse(g.uri), g.rootDoc);
@@ -584,7 +596,7 @@ public class LauncherActivity extends Activity {
     private ImageView coverView(GameStore.Game g, int maxW) {
         ImageView iv = new ImageView(this);
         iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        roundClip(iv, dp(12));
+        // siku 0 radius
         Bitmap t = GameCovers.load(this, g.id, Math.max(dp(96), maxW));
         if (t != null) iv.setImageBitmap(t);
         return iv;
@@ -622,44 +634,58 @@ public class LauncherActivity extends Activity {
     private void buildAnimeChrome() {
         content.setPadding(0, 0, 0, 0);
         LinearLayout top = new LinearLayout(this);
+        if (brutal()) top.setBackgroundColor(Color.rgb(255, 230, 0));
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(16), dp(12), dp(16), dp(4));
+        top.setPadding(dp(comic() && !portrait() ? 24 : 16),
+                dp(comic() && !portrait() ? 18 : 12),
+                dp(comic() && !portrait() ? 24 : 16),
+                dp(comic() && !portrait() ? 10 : 4));
 
         TextView plus = new TextView(this);
         plus.setText("+");
-        plus.setTextColor(UiTheme.onPrimary(this));
-        plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
+        plus.setTextColor(brutal() || comic() ? Color.rgb(17, 17, 17)
+                : UiTheme.onPrimary(this));
+        plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, comic() ? 22 : 26);
         plus.setGravity(Gravity.CENTER);
-        plus.setBackground(UiTheme.panel(this, true));
+        plus.setBackground(comic() ? comicHard(999, Color.WHITE,
+                Color.rgb(17, 17, 17), 3f, 3.5f)
+                : UiTheme.panel(this, !brutal()));
         plus.setContentDescription("Tambah game");
         plus.setOnClickListener(v -> pickFolder());
         Glass.pressFx(plus);
-        top.addView(plus, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        top.addView(plus, new LinearLayout.LayoutParams(dp(comic() ? 42 : 48), dp(comic() ? 42 : 48)));
 
         TextView gear = new TextView(this);
         gear.setText("⚙");
         gear.setTextColor(def().text);
         gear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         gear.setGravity(Gravity.CENTER);
-        gear.setBackground(UiTheme.panel(this, false));
+        gear.setBackground(comic() ? comicHard(999, Color.WHITE,
+                Color.rgb(17, 17, 17), 3f, 3.5f)
+                : UiTheme.panel(this, false));
         gear.setContentDescription("Pengaturan");
         gear.setOnClickListener(v -> GlobalSettings.show(this, this::recreate, this::pickPhoto, this::pickBg, this::applyBgSettings));
         Glass.pressFx(gear);
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(48), dp(48));
-        glp.leftMargin = dp(10);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(dp(comic() ? 42 : 48), dp(comic() ? 42 : 48));
+        glp.leftMargin = dp(comic() ? 12 : 10);
         top.addView(gear, glp);
 
         View spacer = new View(this);
-        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        top.addView(spacer, comic()
+                ? new LinearLayout.LayoutParams(dp(16), 1)
+                : new LinearLayout.LayoutParams(0, 1, 1f));
         if (!portrait()) {
             String[] menus = {"Beranda", "Game", "Jelajah"};
             for (int i = 0; i < menus.length; i++) {
                 final int page = i;
                 TextView m = new TextView(this);
                 m.setText(menus[i]);
-                m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                m.setPadding(dp(22), dp(10), dp(22), dp(10));
+                m.setTextSize(TypedValue.COMPLEX_UNIT_SP, comic() ? 18 : 16);
+                if (comic()) m.setTypeface(Typeface.create(
+                        "sans-serif-black", Typeface.NORMAL));
+                m.setPadding(dp(comic() ? 14 : 22), dp(comic() ? 4 : 10),
+                        dp(comic() ? 14 : 22), dp(comic() ? 6 : 10));
                 m.setContentDescription(menus[i]);
                 m.setOnClickListener(v -> goPage(page));
                 Glass.pressFx(m);
@@ -678,31 +704,54 @@ public class LauncherActivity extends Activity {
         top.addView(badge);
 
         TextView menu = new TextView(this);
-        menu.setText("☰ Menu");
-        menu.setTextColor(UiTheme.onPrimary(this));
-        UiTheme.styleText(this, menu, true, false);
-        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        menu.setText(comic() ? "Menu" : "☰ Menu");
+        menu.setTextColor(brutal() || comic() ? Color.rgb(17, 17, 17)
+                : UiTheme.onPrimary(this));
+        UiTheme.styleText(this, menu, true, brutal());
+        menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, comic() ? 16 : 15);
         menu.setGravity(Gravity.CENTER);
-        menu.setPadding(dp(22), dp(12), dp(22), dp(12));
-        menu.setBackground(UiTheme.panel(this, true));
+        menu.setPadding(dp(comic() ? 20 : 22), dp(comic() ? 8 : 12),
+                dp(comic() ? 20 : 22), dp(comic() ? 8 : 12));
+        menu.setBackground(comic() ? comicHard(999, Color.WHITE,
+                Color.rgb(17, 17, 17), 3.5f, 4f)
+                : UiTheme.panel(this, !brutal()));
         menu.setContentDescription("Pengaturan");
         menu.setOnClickListener(v -> GlobalSettings.show(this, this::recreate, this::pickPhoto, this::pickBg, this::applyBgSettings));
         Glass.pressFx(menu);
         LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(-2, -2);
-        mlp.leftMargin = dp(10);
+        mlp.leftMargin = dp(comic() ? 12 : 10);
         top.addView(menu, mlp);
 
         topInfo = new TextView(this);
         topInfo.setVisibility(View.GONE);
-        root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
-        UiTheme.enter(this, top, 0);
+        if (brutal() && UiTheme.runningOn(this)) {
+            // Header kuning + bar running text hitam teks kuning
+            // monospace uppercase bergerak kanan-ke-kiri, persis situs.
+            LinearLayout head = new LinearLayout(this);
+            head.setOrientation(LinearLayout.VERTICAL);
+            head.addView(top, new LinearLayout.LayoutParams(-1, -2));
+            head.addView(new BrutalMarquee(),
+                    new LinearLayout.LayoutParams(-1, dp(30)));
+            chromeTop = head;
+            root.addView(head, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+            FrameLayout.LayoutParams clb =
+                    (FrameLayout.LayoutParams) content.getLayoutParams();
+            clb.topMargin = dp(96);
+            content.setLayoutParams(clb);
+            UiTheme.enter(this, head, 0);
+        } else {
+            chromeTop = top;
+            root.addView(top, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+            UiTheme.enter(this, top, 0);
+        }
         if (portrait()) {
             // Nav bawah portrait: Beranda / Game / Jelajah tetap terjangkau
             LinearLayout nav = new LinearLayout(this);
             nav.setOrientation(LinearLayout.HORIZONTAL);
             nav.setGravity(Gravity.CENTER);
             nav.setPadding(dp(10), dp(6), dp(10), dp(10));
-            nav.setBackground(UiTheme.panel(this, false));
+            if (comic()) nav.setBackgroundColor(Color.WHITE);
+            else nav.setBackground(UiTheme.panel(this, false));
             String[] menus = {"Beranda", "Game", "Jelajah"};
             for (int i = 0; i < menus.length; i++) {
                 final int page = i;
@@ -718,6 +767,7 @@ public class LauncherActivity extends Activity {
                 nav.addView(m, new LinearLayout.LayoutParams(0, -2, 1f));
             }
             updateNav();
+            chromeNav = nav;
             root.addView(nav, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
             // konten tidak tertutup nav bawah
             FrameLayout.LayoutParams cl2 = (FrameLayout.LayoutParams) content.getLayoutParams();
@@ -734,12 +784,39 @@ public class LauncherActivity extends Activity {
         m.setGravity(Gravity.CENTER);
         m.setTextSize(TypedValue.COMPLEX_UNIT_SP, portrait() ? 15 : 16);
         m.setPadding(dp(26), dp(9), dp(26), dp(9));
-        if (UiTheme.theme(this) == UiTheme.COMIC) m.setRotation(-3f);
         m.setContentDescription(text);
         m.setOnClickListener(v -> goPage(page));
         Glass.pressFx(m);
         navViews.add(m);
         return m;
+    }
+
+    /**
+     * Halaman Game tema Comic = HTML contoh Mas full-screen di WebView
+     * (header/nav-nya sudah ada di HTML itu), chrome native disembunyikan.
+     * Beranda/Jelajah tetap halaman aplikasi dengan chrome native.
+     */
+    private void updateComicChrome() {
+        boolean web = comic() && navPage == 1 && !games.isEmpty();
+        if (chromeTop != null) chromeTop.setVisibility(web ? View.GONE : View.VISIBLE);
+        if (chromeNav != null) chromeNav.setVisibility(web ? View.GONE : View.VISIBLE);
+        if (bgImg != null) {
+            bgImg.setVisibility(!web && UiTheme.bgIconOn(this)
+                    ? View.VISIBLE : View.GONE);
+        }
+        FrameLayout.LayoutParams cl =
+                (FrameLayout.LayoutParams) content.getLayoutParams();
+        if (web) {
+            cl.topMargin = 0;
+            cl.bottomMargin = 0;
+        } else {
+            cl.topMargin = dp(anime() || comic() || brutal() ? 76
+                    : portrait() ? 64 : 126);
+            cl.bottomMargin = dp(portrait() && (anime() || comic() || brutal())
+                    ? 64 : anime() || comic() || brutal() ? 0
+                    : portrait() ? 68 : 34);
+        }
+        content.setLayoutParams(cl);
     }
 
     private void goPage(int page) {
@@ -753,9 +830,17 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < navViews.size(); i++) {
             TextView m = navViews.get(i);
             boolean sel = i == navPage;
-            if (anime() || comic() || brutal()) {
-                m.setTextColor(brutal() ? Color.BLACK
-                        : comic() ? (sel ? Color.rgb(224, 0, 106) : Color.rgb(14, 14, 18))
+            if (brutal()) {
+                // Tab situs: non-aktif putih shadow 5, aktif oranye
+                // teks putih shadow 2, monospace uppercase, siku.
+                m.setBackground(sel ? UiTheme.activePanel(this)
+                        : UiTheme.panel(this, false));
+                m.setTextColor(sel ? Color.WHITE : Color.rgb(17, 17, 17));
+                UiTheme.styleText(this, m, true, true);
+                m.setPaintFlags(m.getPaintFlags()
+                        & ~android.graphics.Paint.UNDERLINE_TEXT_FLAG);
+            } else if (anime() || comic()) {
+                m.setTextColor(comic() ? Color.rgb(17, 17, 17)
                         : sel ? UiTheme.readable(UiTheme.accent(this),
                         Color.rgb(244, 246, 250)) : def().text);
                 UiTheme.styleText(this, m, sel, false);
@@ -798,7 +883,7 @@ public class LauncherActivity extends Activity {
         TextView t = new TextView(this);
         t.setText(text);
         t.setTextColor(primary ? UiTheme.onPrimary(this) : def().text);
-        UiTheme.styleText(this, t, true, false);
+        UiTheme.styleText(this, t, true, brutal());
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         t.setGravity(Gravity.CENTER);
         t.setPadding(dp(20), dp(13), dp(20), dp(13));
@@ -851,14 +936,15 @@ public class LauncherActivity extends Activity {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
         c.setPadding(dp(10), dp(10), dp(10), dp(12));
-        c.setBackground(UiTheme.panel(this, false));
+        c.setBackground(brutal() && idx == cur ? UiTheme.activePanel(this)
+                : UiTheme.panel(this, false));
         if (UiTheme.theme(this) == UiTheme.COMIC) {
             // kartu miring bergantian ala kartu READY referensi pop
             c.setRotation(idx % 2 == 0 ? -1.6f : 1.6f);
         }
         FrameLayout fw = new FrameLayout(this);
         ImageView iv = coverView(g, dp(360));
-        roundClip(iv, dp(14));
+        if (!brutal()) roundClip(iv, dp(14));
         fw.addView(iv, new FrameLayout.LayoutParams(-1, -1));
         TextView badge = badgeView();
         fw.addView(badge, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
@@ -866,8 +952,8 @@ public class LauncherActivity extends Activity {
             View ring = new View(this);
             GradientDrawable rg = new GradientDrawable();
             rg.setColor(Color.TRANSPARENT);
-            rg.setCornerRadius(dp(14));
-            rg.setStroke(dp(brutal() ? 4 : 3), brutal() ? Color.BLACK
+            rg.setCornerRadius(brutal() ? 0 : dp(14));
+            rg.setStroke(dp(3), brutal() ? Color.rgb(17, 17, 17)
                     : UiTheme.readable(UiTheme.accent(this),
                     Color.rgb(244, 246, 250)));
             ring.setBackground(rg);
@@ -882,7 +968,7 @@ public class LauncherActivity extends Activity {
         e.setPadding(dp(4), dp(2), dp(4), 0);
         c.addView(e);
         if (brutal() && idx == cur) {
-            TextView lab = brutalChip("★ TERPILIH");
+            TextView lab = brutalChip("TERPILIH");
             LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-2, -2);
             llp.topMargin = dp(8);
             llp.leftMargin = dp(4);
@@ -1258,25 +1344,40 @@ public class LauncherActivity extends Activity {
         return c;
     }
 
-    /** Label lime seperti label harga referensi (engine game). */
+    /** Chip engine hitam teks kuning. */
+    /** Chip hitam teks kuning monospace uppercase, siku, shadow 4. */
     private TextView brutalChip(String text) {
         TextView t = new TextView(this);
         t.setText(text);
-        t.setTextColor(Color.BLACK);
+        t.setTextColor(Color.rgb(255, 230, 0));
         UiTheme.styleText(this, t, true, true);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(7), dp(16), dp(7));
-        t.setBackground(UiTheme.panel(this, true));
+        t.setPadding(dp(14), dp(6), dp(14), dp(6));
+        android.graphics.drawable.LayerDrawable bg =
+                new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{
+                                rectBg(Color.rgb(17, 17, 17), 0),
+                                rectBg(Color.rgb(17, 17, 17), 3)});
+        bg.setLayerInset(0, dp(4), dp(4), 0, 0);
+        bg.setLayerInset(1, 0, 0, dp(4), dp(4));
+        t.setBackground(bg);
         return t;
     }
 
+    private GradientDrawable rectBg(int color, int strokeDp) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(0);
+        if (strokeDp > 0) g.setStroke(dp(strokeDp), Color.rgb(17, 17, 17));
+        return g;
+    }
+
     /**
-     * Halaman Game tema Neo Brutalism ala aplikasi NFT referensi Mas:
-     * latar lime doodle, kartu utama putih outline hitam tebal membulat
-     * berisi cover besar + judul + label engine lime, kotak statistik
-     * outline hitam, tombol Mulai lime full lebar, grid daftar game
-     * kartu item outline hitam (terpilih lime + label TERPILIH).
+     * Halaman Game Neo Brutalism persis situs report-link: latar krem
+     * grid, kartu putih siku border 3 hard shadow 5, cover border
+     * hitam, chip engine hitam teks kuning, statistik kotak putih,
+     * Mulai mint shadow 4, daftar terpilih oranye shadow 2.
      * Portrait bertumpuk seperti ponsel referensi; landscape kartu
      * utama kiri, statistik+menu tengah, grid daftar kanan.
      */
@@ -1293,7 +1394,7 @@ public class LauncherActivity extends Activity {
         content.addView(sv, new FrameLayout.LayoutParams(-1, -1));
         padGameLists();
 
-        // ---- kartu utama: cover besar + judul + label engine lime
+        // ---- kartu utama: cover besar + judul + chip engine
         LinearLayout main = new LinearLayout(this);
         main.setOrientation(LinearLayout.VERTICAL);
         main.setPadding(dp(14), dp(14), dp(14), dp(16));
@@ -1302,13 +1403,13 @@ public class LauncherActivity extends Activity {
         int coverH = port ? dp(300) : Math.max(dp(220), Math.round(sh * 0.42f));
         ImageView art = coverView(g, dp(560));
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        roundClip(art, dp(16));
+        // Brutal siku 0 radius: cover tanpa clip membulat
         coverBox.addView(art, new FrameLayout.LayoutParams(-1, -1));
         View coverRing = new View(this);
         GradientDrawable crg = new GradientDrawable();
         crg.setColor(Color.TRANSPARENT);
-        crg.setCornerRadius(dp(16));
-        crg.setStroke(dp(3), Color.BLACK);
+        crg.setCornerRadius(0);
+        crg.setStroke(dp(3), Color.rgb(17, 17, 17));
         coverRing.setBackground(crg);
         coverBox.addView(coverRing, new FrameLayout.LayoutParams(-1, -1));
         TextView artBadge = badgeView();
@@ -1396,19 +1497,19 @@ public class LauncherActivity extends Activity {
                 LinearLayout item = new LinearLayout(this);
                 item.setOrientation(LinearLayout.VERTICAL);
                 item.setPadding(dp(9), dp(9), dp(9), dp(11));
-                // terpilih: kartu lime (bayangan offset hitam panel),
-                // label TERPILIH; selain itu kartu putih
-                item.setBackground(UiTheme.panel(this, isSel));
+                // terpilih oranye shadow 2 (tertekan), selain itu putih
+                item.setBackground(isSel ? UiTheme.activePanel(this)
+                        : UiTheme.panel(this, false));
                 FrameLayout thumbBox = new FrameLayout(this);
                 ImageView iv = coverView(gg, dp(300));
                 iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                roundClip(iv, dp(12));
+                // siku 0 radius
                 thumbBox.addView(iv, new FrameLayout.LayoutParams(-1, -1));
                 View ring = new View(this);
                 GradientDrawable rg = new GradientDrawable();
                 rg.setColor(Color.TRANSPARENT);
-                rg.setCornerRadius(dp(12));
-                rg.setStroke(dp(isSel ? 4 : 3), Color.BLACK);
+                rg.setCornerRadius(0);
+                rg.setStroke(dp(3), Color.rgb(17, 17, 17));
                 ring.setBackground(rg);
                 thumbBox.addView(ring, new FrameLayout.LayoutParams(-1, -1));
                 TextView badge = badgeView();
@@ -1424,13 +1525,13 @@ public class LauncherActivity extends Activity {
                 item.addView(ee);
                 if (isSel) {
                     TextView lab = new TextView(this);
-                    lab.setText("★ TERPILIH");
-                    lab.setTextColor(Color.BLACK);
+                    lab.setText("TERPILIH");
+                    lab.setTextColor(Color.rgb(255, 230, 0));
                     UiTheme.styleText(this, lab, true, true);
                     lab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
                     lab.setGravity(Gravity.CENTER);
                     lab.setPadding(dp(10), dp(4), dp(10), dp(4));
-                    lab.setBackground(UiTheme.panel(this, false));
+                    lab.setBackgroundColor(Color.rgb(17, 17, 17));
                     LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(-2, -2);
                     llp.topMargin = dp(8);
                     llp.leftMargin = dp(3);
@@ -1482,222 +1583,334 @@ public class LauncherActivity extends Activity {
     }
 
     /** Menu teks miring pop ala menu NecroDancer; utama kuning + panah. */
-    private TextView comicMenuItem(String text, boolean primary) {
-        TextView t = new TextView(this);
-        t.setText((primary ? "▶ " : "") + text);
-        t.setTextColor(primary ? Color.rgb(224, 0, 106) : Color.rgb(14, 14, 18));
-        t.setTypeface(Typeface.create("sans-serif-condensed",
-                Typeface.BOLD_ITALIC));
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, primary ? 21 : 17);
-        t.setLetterSpacing(0.04f);
-        t.setShadowLayer(dp(1), dp(2), dp(2), Color.rgb(255, 230, 0));
-        t.setPadding(dp(6), dp(7), dp(10), dp(7));
-        t.setRotation(-1.5f);
-        Glass.pressFx(t);
-        return t;
+    /** Drawable contoh Comic: isi + border ink + hard shadow offset. */
+    private LayerDrawable comicHard(float radiusDp, int fill, int border,
+                                    float borderDp, float shadowDp) {
+        GradientDrawable shadow = new GradientDrawable();
+        shadow.setColor(Color.rgb(17, 17, 17));
+        shadow.setCornerRadius(dp(radiusDp));
+        GradientDrawable main = new GradientDrawable();
+        main.setColor(fill);
+        main.setCornerRadius(dp(radiusDp));
+        main.setStroke(dp(borderDp), border);
+        LayerDrawable layers = new LayerDrawable(
+                new android.graphics.drawable.Drawable[]{shadow, main});
+        int sh = dp(shadowDp);
+        layers.setLayerInset(0, sh, sh, 0, 0);
+        layers.setLayerInset(1, 0, 0, sh, sh);
+        return layers;
     }
 
     /**
-     * Halaman Game tema Comic ala menu Rift of the NecroDancer:
-     * judul grafiti kiri atas, menu PLAY+tools di bawahnya, artwork
-     * cover besar miring tengah-kanan, kotak daftar game kanan bawah
-     * (scroll atas-bawah, terpilih berbingkai + judul).
+     * Halaman Game tema Comic = HTML contoh Mas
+     * (assets/comic.html, salinan persis
+     * Manga_Game_Launcher_-_CAKMAN.html) dimuat apa adanya di WebView.
+     * Tampilan/CSS/layout contoh TIDAK diubah; yang disuntik hanya data
+     * nyata (daftar game, title screen, profil, kutipan ikonik) dan
+     * sambungan tombol ke fungsi aplikasi lewat JavascriptInterface.
      */
     private void buildComic(int sw, int sh, String keepId) {
-        int sel = 0;
-        for (int i = 0; i < games.size(); i++) {
-            if (games.get(i).id.equals(keepId)) sel = i;
-        }
-        cur = sel;
-        GameStore.Game g = games.get(sel);
-        boolean port = portrait();
-        int availH = sh - dp(76) - (port ? dp(64) : 0);
-
-        FrameLayout page = new FrameLayout(this);
-        content.addView(page, new FrameLayout.LayoutParams(-1, -1));
-
-        // ---- artwork besar miring tengah-kanan (karakter bergitar)
-        // Portrait sama seperti landscape versi tegak: cover ditarik
-        // dari kanan-atas ke kanan-bawah mengisi area tengah, judul+menu
-        // tetap di kolom kiri atas, daftar game di bawah.
-        int artW = port ? Math.round(sw * 0.52f) : Math.round(sw * 0.46f);
-        int artH = port ? Math.round(availH * 0.62f) : Math.round(availH * 0.94f);
-        FrameLayout artBox = new FrameLayout(this);
-        artBox.setBackground(UiTheme.slanted(this, false));
-        artBox.setPadding(dp(6), dp(6), dp(6), dp(6));
-        artBox.setRotation(-3f);
-        ImageView art = coverView(g, Math.max(artW, artH));
-        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        artBox.addView(art, new FrameLayout.LayoutParams(-1, -1));
-        TextView artBadge = badgeView();
-        artBox.addView(artBadge, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        artBox.setContentDescription(g.title);
-        artBox.setOnClickListener(v -> play(g));
-        artBox.setOnLongClickListener(v -> { showGameMenu(g); return true; });
-        FrameLayout.LayoutParams abLp = new FrameLayout.LayoutParams(artW, artH,
-                port ? Gravity.TOP | Gravity.END
-                        : Gravity.CENTER_VERTICAL | Gravity.END);
-        if (port) { abLp.topMargin = dp(10); abLp.rightMargin = dp(8); }
-        else abLp.rightMargin = Math.round(sw * 0.20f);
-        page.addView(artBox, abLp);
-        UiTheme.enter(this, artBox, 1);
-
-        // ---- kiri: judul grafiti + menu PLAY/tools
-        LinearLayout left = new LinearLayout(this);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setPadding(dp(port ? 16 : 34), dp(port ? 6 : 18), dp(10), dp(10));
-        UiTheme.DisplayText title = new UiTheme.DisplayText(this, g.title,
-                port ? 34 : 42, Color.rgb(255, 230, 0), true, true);
-        title.setCenter(false);
-        title.setGraffiti(true);
-        title.setMaxLines(3);
-        left.addView(title);
-        TextView engine = new TextView(this);
-        engine.setText("✦ " + (g.engine.isEmpty() ? "Game web" : g.engine) + " ✦");
-        engine.setTextColor(Color.rgb(224, 0, 106));
-        engine.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC));
-        engine.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        engine.setShadowLayer(dp(1), dp(1), dp(1), Color.rgb(0, 229, 255));
-        engine.setPadding(dp(4), dp(10), 0, dp(14));
-        left.addView(engine);
-
-        LinearLayout menu = new LinearLayout(this);
-        menu.setOrientation(LinearLayout.VERTICAL);
-        TextView play = comicMenuItem("PLAY", true);
-        play.setContentDescription("Mulai game");
-        play.setOnClickListener(v -> play(g));
-        menu.addView(play);
-        TextView plugin = comicMenuItem("PLUGIN MANAGER  BETA", false);
-        plugin.setOnClickListener(v -> openPluginManager(g));
-        menu.addView(plugin);
-        TextView cfg = comicMenuItem("PENGATURAN PER GAME", false);
-        cfg.setOnClickListener(v -> showGameMenu(g));
-        menu.addView(cfg);
-        TextView add = comicMenuItem("TAMBAH GAME", false);
-        add.setOnClickListener(v -> pickFolder());
-        menu.addView(add);
-        left.addView(menu);
-
-        FrameLayout.LayoutParams leftLp = new FrameLayout.LayoutParams(
-                Math.round(sw * (port ? 0.56f : 0.40f)),
-                port ? -2 : -1, Gravity.TOP | Gravity.START);
-        page.addView(left, leftLp);
-        UiTheme.enter(this, left, 0);
-
-        // bubble chat kutipan ikonik digeser ke arah artwork: badan
-        // bubble tidak menutupi cover, ujung ekor runcingnya sedikit
-        // menyentuh tepi panel cover, bubble miring -5 derajat.
-        // Acak tiap dibuka / ganti game.
-        ComicBubble bubble = new ComicBubble(nextQuote());
-        int bubW = port ? Math.round(sw * 0.38f)
-                : Math.min(dp(300), Math.round(sw * 0.27f));
-        int artLeft = sw - abLp.rightMargin - artW;
-        FrameLayout.LayoutParams bubLp = new FrameLayout.LayoutParams(
-                bubW, dp(port ? 104 : 96),
-                port ? Gravity.TOP | Gravity.START
-                        : Gravity.BOTTOM | Gravity.START);
-        // ujung ekor (tepi kanan view) masuk ~4dp ke tepi panel cover;
-        // badan gelembung berhenti 18dp sebelum ekor, jadi cover utuh
-        bubLp.leftMargin = Math.max(dp(12), artLeft - bubW + dp(4));
-        if (port) bubLp.topMargin = Math.round(availH * 0.50f);
-        else bubLp.bottomMargin = dp(26);
-        page.addView(bubble, bubLp);
-        // animasi masuk sendiri: UiTheme.enter mengembalikan rotasi ke
-        // 0, padahal bubble harus tetap miring -5 derajat
-        bubble.setRotation(-5f);
-        if (UiTheme.motion(this)) {
-            bubble.setAlpha(0f);
-            bubble.setTranslationX(dp(40));
-            bubble.setTranslationY(dp(16));
-            bubble.animate().alpha(1f).translationX(0f).translationY(0f)
-                    .setStartDelay(90).setDuration(320)
-                    .setInterpolator(new android.view.animation
-                            .OvershootInterpolator(1.35f)).start();
-        }
-
-        // ---- kanan bawah: kotak daftar game scroll atas-bawah
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(8), dp(8), dp(8), dp(8));
-        box.setBackground(UiTheme.panel(this, false));
-        UiTheme.DisplayText boxTitle = new UiTheme.DisplayText(this, "DAFTAR GAME",
-                13, Color.rgb(14, 14, 18), true, true);
-        boxTitle.setCenter(false);
-        box.addView(boxTitle);
-        ScrollView listSv = new ScrollView(this);
-        listSv.setVerticalScrollBarEnabled(false);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(port ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
-        list.setPadding(0, dp(8), 0, dp(4));
-        if (port) {
-            HorizontalScrollView hsv3 = new HorizontalScrollView(this);
-            hsv3.setHorizontalScrollBarEnabled(false);
-            hsv3.addView(list);
-            box.addView(hsv3);
-        } else {
-            listSv.addView(list);
-            box.addView(listSv, new LinearLayout.LayoutParams(-1, 0, 1f));
-        }
-        for (int i = 0; i < games.size(); i++) {
-            final int idx = i;
-            GameStore.Game gg = games.get(i);
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setPadding(dp(5), dp(5), dp(5), dp(5));
-            if (i == sel) {
-                GradientDrawable ring = new GradientDrawable();
-                ring.setColor(Color.WHITE);
-                ring.setStroke(dp(3), Color.rgb(0, 229, 255));
-                item.setBackground(ring);
-            }
-            FrameLayout thumbBox = new FrameLayout(this);
-            ImageView iv = coverView(gg, dp(220));
-            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            thumbBox.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-            TextView badge = badgeView();
-            thumbBox.addView(badge, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-            int tw = port ? dp(92) : Math.round(sw * 0.155f);
-            item.addView(thumbBox, new LinearLayout.LayoutParams(tw, Math.round(tw * 0.68f)));
-            if (i == sel) {
-                TextView tt = new TextView(this);
-                tt.setText(gg.title);
-                tt.setTextColor(Color.rgb(14, 14, 18));
-                tt.setTypeface(Typeface.create("sans-serif-condensed",
-                        Typeface.BOLD_ITALIC));
-                tt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-                tt.setMaxLines(2);
-                tt.setPadding(dp(2), dp(5), dp(2), dp(2));
-                item.addView(tt, new LinearLayout.LayoutParams(tw, -2));
-            }
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(-2, -2);
-            if (port) ilp.rightMargin = dp(8); else ilp.bottomMargin = dp(8);
-            item.setLayoutParams(ilp);
-            item.setContentDescription(gg.title);
-            item.setOnClickListener(v -> {
-                if (idx == cur && !missing.contains(gg.id)) play(gg);
-                else selectGame(idx, true);
+        final int sel = selIndex(keepId);
+        padGameLists();
+        final WebView w = new WebView(this);
+        comicWeb = w;
+        w.setBackgroundColor(Color.rgb(30, 26, 34)); // --desk-bg contoh
+        w.setVisibility(View.INVISIBLE); // tampil sesudah data tersuntik
+        android.webkit.WebSettings ws = w.getSettings();
+        ws.setJavaScriptEnabled(true);
+        ws.setDomStorageEnabled(true);
+        w.addJavascriptInterface(new ComicBridge(), "ComicBridge");
+        final boolean[] injected = {false};
+        final Runnable inject = () -> {
+            if (injected[0] || comicWeb != w) return;
+            injected[0] = true;
+            ioRun(() -> {
+                final String payload = comicPayload(sel, sw, sh);
+                ui.post(() -> {
+                    if (comicWeb != w) return;
+                    w.evaluateJavascript(comicInjectJs(payload),
+                            v -> w.setVisibility(View.VISIBLE));
+                });
             });
-            item.setOnLongClickListener(v -> { showGameMenu(gg); return true; });
-            list.addView(item);
-            cards.add(thumbBox);
-            thumbs.add(iv);
-            arts.add(i == sel ? art : null);
-            badges.add(badge);
-            playBtns.add(i == sel ? play : null);
-            TextView tv = new TextView(this);
-            tv.setText(gg.title);
-            titleViews.add(tv);
+        };
+        w.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                inject.run();
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                // Hanya asset contoh yang boleh dimuat sebagai halaman.
+                return url == null
+                        || !url.startsWith("file:///android_asset/");
+            }
+        });
+        content.addView(w, new FrameLayout.LayoutParams(-1, -1));
+        w.loadUrl("file:///android_asset/comic.html");
+        // Gambar/font contoh dari jaringan bisa menunda onPageFinished;
+        // suntik data tetap jalan, JS-nya menunggu DOM siap sendiri.
+        ui.postDelayed(inject, 2500);
+        ui.postDelayed(() -> {
+            if (comicWeb == w) w.setVisibility(View.VISIBLE);
+        }, 5000);
+        showBackground(games.get(sel));
+    }
+
+    /** Data nyata untuk disuntik ke HTML contoh, menggantikan dummy-nya. */
+    private String comicPayload(int sel, int sw, int sh) {
+        try {
+            org.json.JSONObject d = new org.json.JSONObject();
+            d.put("active", sel);
+            // Landscape: lebar viewport CSS agar frame contoh (1220px,
+            // tinggi ~718px) muat utuh di layar; portrait apa adanya.
+            d.put("viewport", portrait() ? 0
+                    : Math.max(1252, (int) Math.ceil(718f * sw / Math.max(1, sh))));
+            String nick = UiTheme.nickname(this);
+            d.put("nickname", nick.isEmpty() ? "CAKMAN" : nick.toUpperCase());
+            Bitmap photo = GlobalSettings.photo(this);
+            d.put("photo", photo != null ? dataUri(photo, true) : "");
+            org.json.JSONArray gs = new org.json.JSONArray();
+            for (GameStore.Game g : games) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("title", g.title);
+                o.put("engine", g.engine.isEmpty() ? "Game web" : g.engine);
+                Bitmap art = GameCovers.load(this, g.id, 1000);
+                Bitmap thumb = GameCovers.load(this, g.id, 320);
+                o.put("artwork", art != null ? dataUri(art, false) : "");
+                o.put("thumb", thumb != null ? dataUri(thumb, false) : "");
+                o.put("missing", missing.contains(g.id));
+                gs.put(o);
+            }
+            d.put("games", gs);
+            org.json.JSONArray qs = new org.json.JSONArray();
+            for (String[] q : COMIC_QUOTES) {
+                org.json.JSONArray pair = new org.json.JSONArray();
+                pair.put(q[0]);
+                pair.put(q[1]);
+                qs.put(pair);
+            }
+            d.put("quotes", qs);
+            return d.toString();
+        } catch (Exception e) {
+            return "{}";
         }
-        FrameLayout.LayoutParams boxLp = new FrameLayout.LayoutParams(
-                port ? -1 : Math.round(sw * 0.19f),
-                port ? -2 : Math.round(availH * 0.62f),
-                port ? Gravity.BOTTOM : Gravity.BOTTOM | Gravity.END);
-        boxLp.rightMargin = dp(port ? 12 : 22);
-        boxLp.leftMargin = dp(port ? 12 : 0);
-        boxLp.bottomMargin = dp(port ? 10 : 26);
-        page.addView(box, boxLp);
-        UiTheme.enter(this, box, 2);
-        showBackground(g);
+    }
+
+    private static String dataUri(Bitmap b, boolean png) {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            b.compress(png ? Bitmap.CompressFormat.PNG
+                    : Bitmap.CompressFormat.JPEG, 82, out);
+            return "data:image/" + (png ? "png" : "jpeg") + ";base64,"
+                    + android.util.Base64.encodeToString(out.toByteArray(),
+                    android.util.Base64.NO_WRAP);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return "";
+        }
+    }
+
+    /**
+     * Suntikan data + sambungan tombol. Hanya mengganti isi elemen dan
+     * data array games contoh; CSS/layout contoh tidak disentuh.
+     */
+    private static String comicInjectJs(String payload) {
+        return "(function(){var D=" + payload + ";"
+            + "function attempt(){"
+            + "if(window.__comicInjected)return;"
+            + "var panel=document.querySelector('.daftar-panel');"
+            + "if(!panel||typeof games==='undefined'||typeof selectGame!=='function')"
+            + "{setTimeout(attempt,200);return;}"
+            + "window.__comicInjected=true;"
+            + "if(D.viewport>0){var m=document.querySelector('meta[name=viewport]');"
+            + "if(m)m.setAttribute('content','width='+D.viewport);}"
+            + "function esc(t){return String(t).replace(/&/g,'&amp;')"
+            + ".replace(/</g,'&lt;').replace(/>/g,'&gt;');}"
+            + "function lines(t){var w=String(t).toUpperCase().split(/\\s+/)"
+            + ".filter(Boolean);if(!w.length)return['GAME'];"
+            + "var n=Math.min(3,Math.ceil(w.length/2)),out=[],per=Math.ceil(w.length/n);"
+            + "for(var i=0;i<w.length;i+=per)out.push(esc(w.slice(i,i+per).join(' ')));"
+            + "return out;}"
+            + "var lastQ=-1;"
+            + "function quoteFor(g){var n;do{n=Math.floor(Math.random()*D.quotes.length);}"
+            + "while(n===lastQ&&D.quotes.length>1);lastQ=n;"
+            + "g.quoteHtml=esc(D.quotes[n][0]).toUpperCase();"
+            + "g.author='- '+esc(D.quotes[n][1]).toUpperCase();}"
+            // data dummy contoh diganti data game nyata
+            + "games.length=0;"
+            + "D.games.forEach(function(g,i){var o={id:i,titleLines:lines(g.title),"
+            + "engine:g.engine,artwork:g.artwork,thumb:g.thumb,missing:!!g.missing,"
+            + "shortName:g.title};quoteFor(o);games.push(o);});"
+            // profil nyata menggantikan avatar/nickname contoh
+            + "var badge=document.getElementById('profileBtn');"
+            + "if(badge){var spans=badge.querySelectorAll('span');"
+            + "if(spans.length)spans[spans.length-1].textContent=D.nickname;"
+            + "if(D.photo){var aw=badge.querySelector('.avatar-wrap');"
+            + "if(aw)aw.innerHTML='<img src=\"'+D.photo+'\" alt=\"\" "
+            + "style=\"width:100%;height:100%;object-fit:cover;display:block\">';}}"
+            // kartu DAFTAR dibangun ulang dengan markup contoh yang sama
+            + "panel.querySelectorAll('.daftar-card').forEach(function(e){e.remove();});"
+            + "var longAt=0;"
+            + "games.forEach(function(g,i){"
+            + "var card=document.createElement('button');"
+            + "card.className='daftar-card'+(i===D.active?' active':'');"
+            + "card.id='cardGame'+i;card.dataset.game=i;"
+            + "var wrap=document.createElement('div');wrap.className='daftar-thumb-wrap';"
+            + "var img=document.createElement('img');img.className='daftar-thumb';"
+            + "img.alt=g.shortName;if(g.thumb)img.src=g.thumb;"
+            + "img.onerror=function(){this.style.opacity='0';};"
+            + "if(g.missing)img.style.filter='grayscale(1)';"
+            + "var bd=document.createElement('span');bd.className='daftar-badge';"
+            + "bd.textContent='GAME '+(i+1);"
+            + "wrap.appendChild(img);wrap.appendChild(bd);"
+            + "var lab=document.createElement('div');lab.className='daftar-label';"
+            + "lab.textContent=g.shortName;"
+            + "card.appendChild(wrap);card.appendChild(lab);"
+            + "var timer=null;"
+            + "card.addEventListener('touchstart',function(){"
+            + "timer=setTimeout(function(){longAt=Date.now();ComicBridge.menu(i);},550);"
+            + "},{passive:true});"
+            + "['touchend','touchmove','touchcancel'].forEach(function(ev){"
+            + "card.addEventListener(ev,function(){clearTimeout(timer);},{passive:true});});"
+            + "card.addEventListener('click',function(){"
+            + "if(Date.now()-longAt<600)return;"
+            + "if(games[i].missing){ComicBridge.missing(i);return;}"
+            + "if(i===activeGameIndex){ComicBridge.play(i);return;}"
+            + "quoteFor(games[i]);selectGame(i);ComicBridge.select(i);});"
+            + "panel.appendChild(card);});"
+            // game aktif awal diterapkan tanpa toast contoh
+            + "var a=games[D.active];activeGameIndex=D.active;"
+            + "document.getElementById('gameTitle').innerHTML="
+            + "a.titleLines.map(function(l){return '<span class=\"line\">'+l+'</span>';}).join('');"
+            + "document.getElementById('gameEngineText').textContent=a.engine;"
+            + "var ts=document.getElementById('tsArtwork');"
+            + "if(a.artwork){ts.src=a.artwork;ts.style.opacity='1';}"
+            + "else{ts.removeAttribute('src');ts.style.opacity='0';}"
+            + "document.getElementById('quoteText').innerHTML=a.quoteHtml;"
+            + "document.getElementById('quoteAuthor').textContent=a.author;"
+            // tombol contoh disambungkan ke fungsi nyata (clone membuang
+            // handler dummy contoh, tampilan elemen tidak berubah)
+            + "function rewire(el,fn){if(!el)return;var n=el.cloneNode(true);"
+            + "el.parentNode.replaceChild(n,el);"
+            + "n.addEventListener('click',function(e){e.stopPropagation();fn();});return n;}"
+            + "rewire(document.getElementById('playBtn'),function(){ComicBridge.playCurrent();});"
+            + "rewire(document.getElementById('quickAddBtn'),function(){ComicBridge.addGame();});"
+            + "rewire(document.getElementById('settingsBtn'),function(){ComicBridge.settings();});"
+            + "rewire(document.getElementById('profileBtn'),function(){ComicBridge.profile();});"
+            + "rewire(document.getElementById('menuBtn'),function(){ComicBridge.settings();});"
+            + "document.querySelectorAll('.action-item').forEach(function(b){"
+            + "var t=b.dataset.modal;rewire(b,function(){"
+            + "if(t==='plugin')ComicBridge.plugin();"
+            + "else if(t==='pergame')ComicBridge.perGame();"
+            + "else ComicBridge.addGame();});});"
+            + "document.querySelectorAll('.nav-link').forEach(function(l){"
+            + "var tab=l.dataset.tab;"
+            + "l.classList.toggle('active',tab==='Game');"
+            + "rewire(l,function(){"
+            + "if(tab==='Beranda')ComicBridge.nav(0);"
+            + "else if(tab==='Jelajah')ComicBridge.nav(2);});});"
+            // ketuk bubble = kutipan ikonik lain
+            + "document.addEventListener('click',function(e){"
+            + "var bub=document.getElementById('speechBubble');if(!bub)return;"
+            + "var r=bub.getBoundingClientRect();"
+            + "if(e.clientX>=r.left&&e.clientX<=r.right"
+            + "&&e.clientY>=r.top&&e.clientY<=r.bottom){"
+            + "var g=games[activeGameIndex];quoteFor(g);"
+            + "document.getElementById('quoteText').innerHTML=g.quoteHtml;"
+            + "document.getElementById('quoteAuthor').textContent=g.author;}});"
+            // cover selesai dibuat / folder hilang sesudah halaman tampil
+            + "window.__comicCover=function(i,uri){if(!games[i]||!uri)return;"
+            + "games[i].artwork=uri;games[i].thumb=uri;"
+            + "var c=document.getElementById('cardGame'+i);"
+            + "if(c){var im=c.querySelector('.daftar-thumb');"
+            + "if(im){im.src=uri;im.style.opacity='1';}}"
+            + "if(i===activeGameIndex){var t=document.getElementById('tsArtwork');"
+            + "t.src=uri;t.style.opacity='1';}};"
+            + "window.__comicMissing=function(i){if(!games[i])return;"
+            + "games[i].missing=true;"
+            + "var c=document.getElementById('cardGame'+i);"
+            + "if(c){var im=c.querySelector('.daftar-thumb');"
+            + "if(im)im.style.filter='grayscale(1)';}};"
+            + "}"
+            + "attempt();})();";
+    }
+
+    /** Jembatan tombol HTML contoh ke fungsi aplikasi yang nyata. */
+    private class ComicBridge {
+        @JavascriptInterface
+        public void playCurrent() {
+            ui.post(() -> LauncherActivity.this.play(current()));
+        }
+
+        @JavascriptInterface
+        public void play(int idx) {
+            ui.post(() -> {
+                if (idx >= 0 && idx < games.size()) LauncherActivity.this.play(games.get(idx));
+            });
+        }
+
+        @JavascriptInterface
+        public void select(int idx) {
+            ui.post(() -> {
+                if (idx < 0 || idx >= games.size()) return;
+                cur = idx;
+                getSharedPreferences("launcher", MODE_PRIVATE).edit()
+                        .putString("last", games.get(idx).id).apply();
+                showBackground(games.get(idx));
+            });
+        }
+
+        @JavascriptInterface
+        public void menu(int idx) {
+            ui.post(() -> {
+                if (idx >= 0 && idx < games.size()) showGameMenu(games.get(idx));
+            });
+        }
+
+        @JavascriptInterface
+        public void missing(int idx) {
+            ui.post(() -> {
+                if (idx >= 0 && idx < games.size()) {
+                    showMissingDialog(games.get(idx));
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void plugin() {
+            ui.post(() -> openPluginManager(current()));
+        }
+
+        @JavascriptInterface
+        public void perGame() {
+            ui.post(() -> {
+                if (current() != null) showGameMenu(current());
+            });
+        }
+
+        @JavascriptInterface
+        public void addGame() {
+            ui.post(LauncherActivity.this::pickFolder);
+        }
+
+        @JavascriptInterface
+        public void settings() {
+            ui.post(() -> GlobalSettings.show(LauncherActivity.this,
+                    LauncherActivity.this::recreate,
+                    LauncherActivity.this::pickPhoto,
+                    LauncherActivity.this::pickBg,
+                    LauncherActivity.this::applyBgSettings));
+        }
+
+        @JavascriptInterface
+        public void profile() {
+            settings();
+        }
+
+        @JavascriptInterface
+        public void nav(int page) {
+            ui.post(() -> goPage(page));
+        }
     }
 
     // ---- mode slide (ala Arena)
@@ -1966,124 +2179,49 @@ public class LauncherActivity extends Activity {
             {"I am vengeance. I am the night.", "Batman"},
             {"Avengers, assemble!", "Captain America"},
     };
-    private int quoteIdx = -1;
-
-    private int nextQuote() {
-        int n;
-        do {
-            n = (int) (Math.random() * COMIC_QUOTES.length);
-        } while (n == quoteIdx && COMIC_QUOTES.length > 1);
-        quoteIdx = n;
-        return n;
-    }
-
     /**
-     * Bubble chat ala komik: gelembung putih outline hitam tebal miring
-     * -5 derajat, badan di ruang layout kosong (boleh di atas panel)
-     * tidak menutupi cover, ekor runcing pendek ujungnya sedikit
-     * menyentuh tepi panel cover, isi kutipan ikonik
-     * + nama karakter kecil di bawahnya, masih di dalam bubble.
-     * Ketuk bubble = kutipan lain.
+     * Bar running text Neo Brutalism persis situs: latar hitam, teks
+     * kuning monospace uppercase bergerak kanan-ke-kiri linear
+     * ~70dp/detik. Hormati setting running on/off (bar disembunyikan
+     * di chrome) + motion off (teks diam).
      */
-    private class ComicBubble extends View {
-        private int idx;
+    private class BrutalMarquee extends View {
+        private final android.graphics.Paint paint =
+                new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final String text = "⚡ PILIH GAME DAN MULAI BERMAIN. "
+                + "PLUGIN MANAGER BETA TERSEDIA DI MENU GAME! ⚡   ";
 
-        ComicBubble(int idx) {
+        BrutalMarquee() {
             super(LauncherActivity.this);
-            this.idx = idx;
-            setContentDescription("Kutipan: " + COMIC_QUOTES[idx][0]
-                    + " — " + COMIC_QUOTES[idx][1] + ". Ketuk untuk kutipan lain");
-            setOnClickListener(v -> {
-                this.idx = nextQuote();
-                setContentDescription("Kutipan: " + COMIC_QUOTES[this.idx][0]
-                        + " — " + COMIC_QUOTES[this.idx][1]
-                        + ". Ketuk untuk kutipan lain");
-                invalidate();
-            });
-            Glass.pressFx(this);
+            paint.setTypeface(Typeface.create("monospace", Typeface.BOLD));
+            paint.setTextSize(dp(13));
+            paint.setLetterSpacing(0.06f);
+            paint.setColor(Color.rgb(255, 230, 0));
         }
 
         @Override protected void onDraw(android.graphics.Canvas cv) {
-            float w = getWidth(), h = getHeight();
-            float tail = dp(18);          // ekor pendek, badan di layout kosong
-            float bw = w - tail;          // lebar badan gelembung
-            float r = dp(18);
-            android.graphics.Paint paint = new android.graphics.Paint(
-                    android.graphics.Paint.ANTI_ALIAS_FLAG);
-            // sedikit bayangan hitam offset ala kertas komik
-            android.graphics.Path shadow = bubblePath(bw, h, tail, r);
-            cv.save();
-            cv.translate(dp(5), dp(5));
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setColor(Color.rgb(9, 9, 13));
-            cv.drawPath(shadow, paint);
-            cv.restore();
-            android.graphics.Path body = bubblePath(bw, h, tail, r);
-            paint.setColor(Color.WHITE);
-            cv.drawPath(body, paint);
-            paint.setStyle(android.graphics.Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(3));
-            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
-            paint.setColor(Color.rgb(9, 9, 13));
-            cv.drawPath(body, paint);
-
-            String quote = "\u201C" + COMIC_QUOTES[idx][0] + "\u201D";
-            String who = "— " + COMIC_QUOTES[idx][1];
-            float pad = dp(16);
-            float textW = bw - pad * 2;
-            paint.setStyle(android.graphics.Paint.Style.FILL);
-            paint.setColor(Color.rgb(14, 14, 18));
-            paint.setTypeface(Typeface.create("sans-serif-condensed",
-                    Typeface.BOLD_ITALIC));
-            paint.setTextSize(dp(19));
-            // bungkus kutipan manual per kata
-            java.util.List<String> lines = new java.util.ArrayList<>();
-            StringBuilder curLine = new StringBuilder();
-            for (String word : quote.split(" ")) {
-                String trial = curLine.length() == 0 ? word : curLine + " " + word;
-                if (paint.measureText(trial) > textW && curLine.length() > 0) {
-                    lines.add(curLine.toString());
-                    curLine = new StringBuilder(word);
-                } else {
-                    curLine = new StringBuilder(trial);
-                }
+            cv.drawColor(Color.rgb(17, 17, 17));
+            float tw = paint.measureText(text);
+            if (tw <= 0) return;
+            float off = UiTheme.motion(LauncherActivity.this)
+                    ? (android.os.SystemClock.uptimeMillis() * dp(70) / 1000f) % tw
+                    : 0f;
+            float y = getHeight() / 2f
+                    - (paint.descent() + paint.ascent()) / 2f;
+            for (float x = -off; x < getWidth(); x += tw) {
+                cv.drawText(text, x, y, paint);
             }
-            if (curLine.length() > 0) lines.add(curLine.toString());
-            float lineH = dp(23);
-            float blockH = lines.size() * lineH + dp(20);
-            float y = (h - blockH) / 2f + dp(17);
-            for (String line : lines) {
-                cv.drawText(line, pad, y, paint);
-                y += lineH;
+            if (UiTheme.motion(LauncherActivity.this) && isAttachedToWindow()
+                    && isShown()
+                    && getWindowVisibility() == VISIBLE
+                    && getVisibility() == VISIBLE) {
+                postInvalidateDelayed(33);
             }
-            paint.setTypeface(Typeface.create("sans-serif-condensed",
-                    Typeface.BOLD));
-            paint.setTextSize(dp(12));
-            paint.setColor(Color.rgb(224, 0, 106));
-            paint.setTextAlign(android.graphics.Paint.Align.RIGHT);
-            cv.drawText(who, bw - pad, y + dp(4), paint);
-            paint.setTextAlign(android.graphics.Paint.Align.LEFT);
         }
 
-        /** Badan gelembung membulat + ekor runcing ke kanan tengah-atas. */
-        private android.graphics.Path bubblePath(float bw, float h,
-                                                 float tail, float r) {
-            android.graphics.Path p = new android.graphics.Path();
-            float tailY = h * 0.30f;
-            p.moveTo(r, 0);
-            p.lineTo(bw - r, 0);
-            p.quadTo(bw, 0, bw, r);
-            p.lineTo(bw, tailY - dp(10));
-            p.lineTo(bw + tail, tailY + dp(6));   // ujung ekor, sedikit menyentuh tepi cover
-            p.lineTo(bw, tailY + dp(18));
-            p.lineTo(bw, h - r);
-            p.quadTo(bw, h, bw - r, h);
-            p.lineTo(r, h);
-            p.quadTo(0, h, 0, h - r);
-            p.lineTo(0, r);
-            p.quadTo(0, 0, r, 0);
-            p.close();
-            return p;
+        @Override protected void onWindowVisibilityChanged(int v) {
+            super.onWindowVisibilityChanged(v);
+            if (v == VISIBLE) invalidate();
         }
     }
 
@@ -2456,12 +2594,29 @@ public class LauncherActivity extends Activity {
     // ---------------------------------------------------------------- status game
 
     private void onCoverReady(String id, int idx) {
-        if (idx >= thumbs.size() || idx >= games.size() || !games.get(idx).id.equals(id)) return;
+        if (idx >= games.size() || !games.get(idx).id.equals(id)) return;
         Bitmap t = GameCovers.load(this, id, dp(300));
         if (t != null) {
-            thumbs.get(idx).setImageBitmap(t);
+            if (idx < thumbs.size() && thumbs.get(idx) != null) {
+                thumbs.get(idx).setImageBitmap(t);
+            }
             if (idx < arts.size() && arts.get(idx) != null) {
                 arts.get(idx).setImageBitmap(t);
+            }
+            if (comicWeb != null) {
+                final WebView w = comicWeb;
+                ioRun(() -> {
+                    Bitmap big = GameCovers.load(this, id, 1000);
+                    if (big == null) return;
+                    final String uri = dataUri(big, false);
+                    ui.post(() -> {
+                        if (comicWeb == w) {
+                            w.evaluateJavascript("window.__comicCover&&__comicCover("
+                                    + idx + "," + org.json.JSONObject.quote(uri) + ")",
+                                    null);
+                        }
+                    });
+                });
             }
         }
         if (idx == cur) showBackground(games.get(idx));
@@ -2472,14 +2627,22 @@ public class LauncherActivity extends Activity {
         missing.add(id);
         android.graphics.ColorMatrix cm = new android.graphics.ColorMatrix();
         cm.setSaturation(0f);
-        if (idx < thumbs.size()) {
+        if (idx < thumbs.size() && thumbs.get(idx) != null) {
             thumbs.get(idx).setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
         }
         if (idx < arts.size() && arts.get(idx) != null) {
             arts.get(idx).setColorFilter(new android.graphics.ColorMatrixColorFilter(cm));
         }
-        if (idx < badges.size()) badges.get(idx).setVisibility(View.VISIBLE);
-        if (idx < cards.size()) cards.get(idx).setAlpha(idx == cur ? 0.6f : 0.45f);
+        if (idx < badges.size() && badges.get(idx) != null) {
+            badges.get(idx).setVisibility(View.VISIBLE);
+        }
+        if (idx < cards.size() && cards.get(idx) != null) {
+            cards.get(idx).setAlpha(idx == cur ? 0.6f : 0.45f);
+        }
+        if (comicWeb != null) {
+            comicWeb.evaluateJavascript(
+                    "window.__comicMissing&&__comicMissing(" + idx + ")", null);
+        }
         if (idx < titleViews.size()
                 && titleViews.get(idx) instanceof UiTheme.DisplayText) {
             ((UiTheme.DisplayText) titleViews.get(idx))

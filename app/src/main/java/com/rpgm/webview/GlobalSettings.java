@@ -89,10 +89,10 @@ final class GlobalSettings {
         TextView rPhoto = row(a, "Foto profil", ph != null ? "Ganti foto" : "Pilih foto");
         rPhoto.setOnClickListener(v -> pickPhoto.run());
         box.addView(rPhoto);
-        TextView rTheme = row(a, "Tema", UiTheme.THEME_NAMES[UiTheme.theme(a)]);
+        TextView rTheme = row(a, "Tema", UiTheme.THEME_NAMES[UiTheme.themeIndex(a)]);
         rTheme.setOnClickListener(v -> choose(a, "Tema", UiTheme.THEME_NAMES,
-                UiTheme.theme(a), i -> {
-                    UiTheme.prefs(a).edit().putInt("theme", i).apply();
+                UiTheme.themeIndex(a), i -> {
+                    UiTheme.prefs(a).edit().putInt("theme", UiTheme.THEME_IDS[i]).apply();
                     onChanged.run();
                 }));
         box.addView(rTheme);
