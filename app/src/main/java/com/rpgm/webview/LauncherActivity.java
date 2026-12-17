@@ -1691,7 +1691,29 @@ public class LauncherActivity extends Activity {
             }
         }
         content.addView(w, new FrameLayout.LayoutParams(layoutW, layoutH));
-        w.loadUrl("file:///android_asset/comic.html");
+        // Meta viewport harus sudah benar SEBELUM halaman di-parse.
+        // Menyetelnya dari onPageStarted gagal diam-diam (head belum
+        // ada, querySelector null) sehingga WebView memakai
+        // width=device-width dan memicu layout mobile bertumpuk yang
+        // kepotong (screenshot v1.0.41). Jadi HTML contoh dibaca dari
+        // asset, HANYA atribut content meta viewport diganti di memori,
+        // lalu dimuat; file comic.html di asset tidak diubah.
+        String html = null;
+        try (InputStream in = getAssets().open("comic.html")) {
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            html = bo.toString("UTF-8").replace(
+                    "content=\"width=device-width, initial-scale=1.0\"",
+                    "content=\"width=" + viewport + "\"");
+        } catch (Throwable ignored) { }
+        if (html != null) {
+            w.loadDataWithBaseURL("file:///android_asset/comic.html",
+                    html, "text/html", "UTF-8", null);
+        } else {
+            w.loadUrl("file:///android_asset/comic.html");
+        }
         // Gambar/font contoh dari jaringan bisa menunda onPageFinished;
         // suntik data tetap jalan, JS-nya menunggu DOM siap sendiri.
         ui.postDelayed(inject, 2500);
