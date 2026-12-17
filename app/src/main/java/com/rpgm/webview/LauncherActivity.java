@@ -1625,7 +1625,9 @@ public class LauncherActivity extends Activity {
         // WebView dan halaman jadi lebih tinggi dari layar (bisa
         // di-scroll, frame kepotong) seperti screenshot Mas v1.0.39.
         ws.setUseWideViewPort(true);
-        ws.setLoadWithOverviewMode(true);
+        // Overview mode mengecilkan halaman melebihi hitungan viewport
+        // (frame kecil di tengah, desk mendominasi seperti v1.0.40).
+        ws.setLoadWithOverviewMode(false);
         ws.setSupportZoom(false);
         ws.setBuiltInZoomControls(false);
         w.setVerticalScrollBarEnabled(false);
@@ -1670,7 +1672,25 @@ public class LauncherActivity extends Activity {
                         || !url.startsWith("file:///android_asset/");
             }
         });
-        content.addView(w, new FrameLayout.LayoutParams(-1, -1));
+        // Frame contoh rasio ~1252x718; layar HP lebih lebar dari itu,
+        // jadi skala uniform saja menyisakan desk besar di sisi-sisi.
+        // WebView dirender pada rasio frame lalu diskalakan sumbu
+        // panjangnya saja dari sisi aplikasi sampai frame memenuhi
+        // layar; HTML/CSS contoh tidak diubah sama sekali.
+        int layoutW = sw, layoutH = sh;
+        float ratio = sw / (float) Math.max(1, sh);
+        if (!portrait() && ratio > 1252f / 718f) {
+            layoutW = (int) Math.ceil(sh * 1252f / 718f);
+            w.setPivotX(0);
+            w.setScaleX(sw / (float) layoutW);
+        } else if (portrait()) {
+            layoutH = (int) Math.ceil(sw * 1480f / viewport);
+            if (layoutH != sh) {
+                w.setPivotY(0);
+                w.setScaleY(sh / (float) layoutH);
+            }
+        }
+        content.addView(w, new FrameLayout.LayoutParams(layoutW, layoutH));
         w.loadUrl("file:///android_asset/comic.html");
         // Gambar/font contoh dari jaringan bisa menunda onPageFinished;
         // suntik data tetap jalan, JS-nya menunggu DOM siap sendiri.
@@ -1684,9 +1704,9 @@ public class LauncherActivity extends Activity {
     /**
      * Lebar viewport CSS agar seluruh frame contoh muat utuh satu
      * layar tanpa scroll. Landscape: frame contoh maks 1220px lebar,
-     * tinggi total ~718px (686 + padding body 32); viewport diperlebar
-     * mengikuti rasio layar supaya tinggi CSS yang terlihat >= 718,
-     * sisa lebar diisi latar desk contoh, rasio tidak gepeng.
+     * tinggi total ~718px (686 + padding body 32), jadi viewport
+     * 1252 dan WebView diskalakan sumbu X-nya (buildComic) sampai
+     * frame memenuhi lebar layar, padding desk tinggal 16px contoh.
      * Portrait: susunan tegak contoh tingginya ~1480px CSS dan
      * breakpoint-nya maks 720px, jadi viewport = 1480 x rasio layar
      * dibatasi 480..720 supaya tinggi yang terlihat cukup dan
@@ -1698,7 +1718,7 @@ public class LauncherActivity extends Activity {
             return Math.max(480, Math.min(720,
                     (int) Math.ceil(1480f * ratio)));
         }
-        return Math.max(1252, (int) Math.ceil(718f * ratio));
+        return Math.min(1252, (int) Math.ceil(718f * ratio));
     }
 
     /** Data nyata untuk disuntik ke HTML contoh, menggantikan dummy-nya. */
@@ -1763,23 +1783,11 @@ public class LauncherActivity extends Activity {
             + "if(!panel||typeof games==='undefined'||typeof selectGame!=='function')"
             + "{setTimeout(attempt,200);return;}"
             + "window.__comicInjected=true;"
-            // skala viewport saja: pasang lebar hitungan aplikasi, lalu
-            // koreksi sendiri bila isi masih lebih tinggi dari layar
-            // (viewport diperlebar, halaman diskalakan lebih kecil,
-            // layout contoh tidak berubah) sampai tidak bisa scroll.
+            // skala viewport saja: pasang lebar hitungan aplikasi.
+            // Tanpa koreksi pelebaran otomatis: koreksi itu kebablasan
+            // dan mengecilkan frame di tengah layar (v1.0.40).
             + "var m=document.querySelector('meta[name=viewport]');"
             + "if(m&&D.viewport>0)m.setAttribute('content','width='+D.viewport);"
-            + "var fitTries=0;"
-            + "function fit(){if(!m||fitTries++>6)return;"
-            + "var need=Math.max(document.documentElement.scrollHeight,"
-            + "document.body?document.body.scrollHeight:0);"
-            + "if(need>window.innerHeight+2){"
-            + "var cur=parseInt((m.getAttribute('content')"
-            + ".match(/width=(\\d+)/)||[])[1])||window.innerWidth;"
-            + "m.setAttribute('content','width='"
-            + "+Math.ceil(cur*need/window.innerHeight+8));"
-            + "setTimeout(fit,150);}}"
-            + "setTimeout(fit,60);setTimeout(fit,600);"
             + "function esc(t){return String(t).replace(/&/g,'&amp;')"
             + ".replace(/</g,'&lt;').replace(/>/g,'&gt;');}"
             + "function lines(t){var w=String(t).toUpperCase().split(/\\s+/)"
