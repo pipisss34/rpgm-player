@@ -1634,6 +1634,10 @@ public class LauncherActivity extends Activity {
         w.setHorizontalScrollBarEnabled(false);
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         final int viewport = comicViewport(sw, sh);
+        final float dens = getResources().getDisplayMetrics().density;
+        final int cssH = portrait() ? 1480 : 718;
+        final int layoutW = Math.round(viewport * dens);
+        final int layoutH = Math.round(cssH * dens);
         w.addJavascriptInterface(new ComicBridge(), "ComicBridge");
         final boolean[] injected = {false};
         final Runnable inject = () -> {
@@ -1645,6 +1649,12 @@ public class LauncherActivity extends Activity {
                     if (comicWeb != w) return;
                     w.evaluateJavascript(comicInjectJs(payload),
                             v -> w.setVisibility(View.VISIBLE));
+                    w.evaluateJavascript("(innerWidth+'x'+innerHeight"
+                            + "+' dpr='+devicePixelRatio)", r ->
+                            android.widget.Toast.makeText(this,
+                            "Comic css " + r + " layout " + layoutW + "x"
+                            + layoutH + " vp " + viewport,
+                            android.widget.Toast.LENGTH_LONG).show());
                 });
             });
         };
@@ -1672,24 +1682,15 @@ public class LauncherActivity extends Activity {
                         || !url.startsWith("file:///android_asset/");
             }
         });
-        // Frame contoh rasio ~1252x718; layar HP lebih lebar dari itu,
-        // jadi skala uniform saja menyisakan desk besar di sisi-sisi.
-        // WebView dirender pada rasio frame lalu diskalakan sumbu
-        // panjangnya saja dari sisi aplikasi sampai frame memenuhi
-        // layar; HTML/CSS contoh tidak diubah sama sekali.
-        int layoutW = sw, layoutH = sh;
-        float ratio = sw / (float) Math.max(1, sh);
-        if (!portrait() && ratio > 1252f / 718f) {
-            layoutW = (int) Math.ceil(sh * 1252f / 718f);
-            w.setPivotX(0);
-            w.setScaleX(sw / (float) layoutW);
-        } else if (portrait()) {
-            layoutH = (int) Math.ceil(sw * 1480f / viewport);
-            if (layoutH != sh) {
-                w.setPivotY(0);
-                w.setScaleY(sh / (float) layoutH);
-            }
-        }
+        // Ukuran WebView dibuat PERSIS viewport CSS x density, jadi
+        // device-width = viewport yang dihitung (tidak bergantung pada
+        // meta viewport yang bisa diabaikan WebView). Hasil render
+        // lalu diskalakan ke layar dari sisi aplikasi (pivot 0,0);
+        // HTML/CSS contoh tidak diubah.
+        w.setPivotX(0);
+        w.setPivotY(0);
+        w.setScaleX(sw / (float) layoutW);
+        w.setScaleY(sh / (float) layoutH);
         content.addView(w, new FrameLayout.LayoutParams(layoutW, layoutH));
         // Meta viewport harus sudah benar SEBELUM halaman di-parse.
         // Menyetelnya dari onPageStarted gagal diam-diam (head belum
