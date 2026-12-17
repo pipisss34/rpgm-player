@@ -71,11 +71,50 @@ final class GameCovers {
     private static boolean isImg(String n) {
         String l = n.toLowerCase(Locale.ROOT);
         return l.endsWith(".png") || l.endsWith(".jpg") || l.endsWith(".jpeg")
-                || l.endsWith(".webp");
+                || l.endsWith(".webp") || isEnc(n);
+    }
+
+    /** File gambar terenkripsi bawaan RPG Maker MV (.rpgmvp) / MZ (.png_). */
+    private static boolean isEnc(String n) {
+        String l = n.toLowerCase(Locale.ROOT);
+        return l.endsWith(".rpgmvp") || l.endsWith(".png_");
+    }
+
+    private static byte[] keyOf(JSONObject sys) {
+        if (sys == null) return null;
+        String k = sys.optString("encryptionKey", "");
+        if (k.length() < 32) return null;
+        try {
+            byte[] out = new byte[16];
+            for (int i = 0; i < 16; i++) {
+                out[i] = (byte) Integer.parseInt(k.substring(i * 2, i * 2 + 2), 16);
+            }
+            return out;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** 16 byte header palsu dibuang, 16 byte pertama di-XOR dengan kunci. */
+    private static byte[] decrypt(byte[] d, byte[] key) {
+        if (d == null || key == null || d.length <= 32) return null;
+        byte[] out = new byte[d.length - 16];
+        System.arraycopy(d, 16, out, 0, out.length);
+        for (int i = 0; i < 16; i++) out[i] ^= key[i];
+        return out;
+    }
+
+    /** Baca gambar tanpa ekstensi: coba .png, lalu .rpgmvp dan .png_ (didekripsi). */
+    private static byte[] readAny(GameSource s, String base, byte[] key) {
+        byte[] d = readImg(s, base + ".png");
+        if (d != null) return d;
+        d = decrypt(readImg(s, base + ".rpgmvp"), key);
+        if (d != null) return d;
+        return decrypt(readImg(s, base + ".png_"), key);
     }
 
     /** Gambar terbesar (piksel) di folder, utamakan nama mengandung "title". */
-    private static byte[] bestIn(GameSource s, String dir) {
+    private static byte[] bestIn(GameSource s, String dir, byte[] key) {
         String[] names = s.list(dir);
         if (names == null) return null;
         byte[] best = null;
@@ -83,6 +122,7 @@ final class GameCovers {
         for (String n : names) {
             if (!isImg(n)) continue;
             byte[] d = readImg(s, dir + "/" + n);
+            if (isEnc(n)) d = decrypt(d, key);
             if (d == null) continue;
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
@@ -116,14 +156,15 @@ final class GameCovers {
         if (f.isFile() && f.length() > 0 && !needsTitle(ctx, g.id)) return true;
         byte[] t1 = null, t2 = null;
         JSONObject sys = readSystem(s);
+        byte[] key = keyOf(sys);
         if (sys != null) {
             String a = sys.optString("title1Name", "");
             String b = sys.optString("title2Name", "");
-            if (!a.isEmpty()) t1 = readImg(s, "/img/titles1/" + a + ".png");
-            if (!b.isEmpty()) t2 = readImg(s, "/img/titles2/" + b + ".png");
+            if (!a.isEmpty()) t1 = readAny(s, "/img/titles1/" + a, key);
+            if (!b.isEmpty()) t2 = readAny(s, "/img/titles2/" + b, key);
         }
-        if (t1 == null) t1 = bestIn(s, "/img/titles1");
-        if (t2 == null) t2 = bestIn(s, "/img/titles2");
+        if (t1 == null) t1 = bestIn(s, "/img/titles1", key);
+        if (t2 == null) t2 = bestIn(s, "/img/titles2", key);
         if (t1 == null) {
             for (String rel : new String[]{"/title.png", "/title.jpg", "/cover.png",
                     "/cover.jpg", "/img/title.png", "/img/cover.png",

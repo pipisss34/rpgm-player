@@ -796,8 +796,43 @@ public class LauncherActivity extends Activity {
      * (header/nav-nya sudah ada di HTML itu), chrome native disembunyikan.
      * Beranda/Jelajah tetap halaman aplikasi dengan chrome native.
      */
+    /**
+     * Halaman Game Comic digambar sampai ke tepi layar (area poni kamera
+     * ikut terisi desk gelap contoh), halaman lain tetap mode biasa.
+     * Mengembalikan true bila mode berubah; ukuran root baru berlaku
+     * sesudah layout berikutnya, jadi refresh diulang sekali.
+     */
+    private boolean comicCutout(boolean on) {
+        if (Build.VERSION.SDK_INT < 28 || root == null) return false;
+        android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+        int want = on ? 1 : 0; // SHORT_EDGES : DEFAULT
+        if (lp.layoutInDisplayCutoutMode == want) return false;
+        lp.layoutInDisplayCutoutMode = want;
+        getWindow().setAttributes(lp);
+        final int w0 = root.getWidth(), h0 = root.getHeight();
+        final android.view.ViewTreeObserver vto = root.getViewTreeObserver();
+        final android.view.ViewTreeObserver.OnGlobalLayoutListener[] l =
+                new android.view.ViewTreeObserver.OnGlobalLayoutListener[1];
+        l[0] = () -> {
+            if (root.getWidth() != w0 || root.getHeight() != h0) {
+                if (root.getViewTreeObserver().isAlive()) {
+                    root.getViewTreeObserver().removeOnGlobalLayoutListener(l[0]);
+                }
+                ui.post(this::refresh);
+            }
+        };
+        vto.addOnGlobalLayoutListener(l[0]);
+        ui.postDelayed(() -> {
+            if (root.getViewTreeObserver().isAlive()) {
+                root.getViewTreeObserver().removeOnGlobalLayoutListener(l[0]);
+            }
+        }, 800);
+        return true;
+    }
+
     private void updateComicChrome() {
         boolean web = comic() && navPage == 1 && !games.isEmpty();
+        comicCutout(web);
         if (chromeTop != null) chromeTop.setVisibility(web ? View.GONE : View.VISIBLE);
         if (chromeNav != null) chromeNav.setVisibility(web ? View.GONE : View.VISIBLE);
         if (bgImg != null) {
