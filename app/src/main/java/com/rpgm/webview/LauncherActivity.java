@@ -477,7 +477,8 @@ public class LauncherActivity extends Activity {
         for (int i = 0; i < games.size(); i++) {
             final GameStore.Game g = games.get(i);
             final int idx = i;
-            if (!GameCovers.file(this, g.id).isFile() || GameCovers.needsTitle(this, g.id)) {
+            if (!GameCovers.file(this, g.id).isFile() || GameCovers.needsTitle(this, g.id)
+                    || GameCovers.needsIcon(this, g.id)) {
                 ioRun(() -> {
                     try {
                         SafGameSource s = new SafGameSource(this, Uri.parse(g.uri), g.rootDoc);
@@ -1673,6 +1674,13 @@ public class LauncherActivity extends Activity {
         final int cssH = portrait() ? 1480 : 718;
         final int layoutW = Math.round(viewport * dens);
         final int layoutH = Math.round(cssH * dens);
+        // Hanya daftar game yang boleh digeser; halaman tidak boleh ikut bergeser.
+        w.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
+        w.setOnScrollChangeListener((v, x, y, ox, oy) -> {
+            if (x != 0 || y != 0) v.scrollTo(0, 0);
+        });
         w.addJavascriptInterface(new ComicBridge(), "ComicBridge");
         final boolean[] injected = {false};
         final Runnable inject = () -> {
@@ -1795,7 +1803,9 @@ public class LauncherActivity extends Activity {
                 o.put("title", g.title);
                 o.put("engine", g.engine.isEmpty() ? "Game web" : g.engine);
                 Bitmap art = GameCovers.load(this, g.id, 1000);
-                Bitmap thumb = GameCovers.load(this, g.id, 320);
+                // Thumbnail DAFTAR = ikon asli game; title screen hanya untuk latar.
+                Bitmap thumb = GameCovers.loadIcon(this, g.id, 320);
+                if (thumb == null) thumb = GameCovers.load(this, g.id, 320);
                 o.put("artwork", art != null ? dataUri(art, false) : "");
                 o.put("thumb", thumb != null ? dataUri(thumb, false) : "");
                 o.put("missing", missing.contains(g.id));
@@ -1846,6 +1856,8 @@ public class LauncherActivity extends Activity {
             // dan mengecilkan frame di tengah layar (v1.0.40).
             + "var m=document.querySelector('meta[name=viewport]');"
             + "if(m&&D.viewport>0)m.setAttribute('content','width='+D.viewport);"
+            + "document.documentElement.style.overflow='hidden';"
+            + "document.body.style.overflow='hidden';"
             + "function esc(t){return String(t).replace(/&/g,'&amp;')"
             + ".replace(/</g,'&lt;').replace(/>/g,'&gt;');}"
             + "function lines(t){var w=String(t).toUpperCase().split(/\\s+/)"

@@ -31,11 +31,68 @@ final class GameCovers {
         return new File(d, id + ".jpg");
     }
 
+    /** Ikon game (icon/icon.png) terpisah dari sampul title screen. */
+    static File iconFile(Context ctx, String id) {
+        return new File(file(ctx, id).getParentFile(), id + ".icon.png");
+    }
+
+    private static File noIconMarker(Context ctx, String id) {
+        return new File(file(ctx, id).getParentFile(), id + ".noicon");
+    }
+
+    static boolean needsIcon(Context ctx, String id) {
+        return !iconFile(ctx, id).isFile() && !noIconMarker(ctx, id).isFile();
+    }
+
+    /** Simpan ikon asli game; bila tidak ada, tandai supaya tidak dicoba terus. */
+    private static void ensureIcon(Context ctx, String id, GameSource s, byte[] key) {
+        if (!needsIcon(ctx, id)) return;
+        byte[] d = readAny(s, "/icon/icon", key);
+        Bitmap bm = d == null ? null : decode(d, 512);
+        if (bm == null) {
+            try (FileOutputStream m = new FileOutputStream(noIconMarker(ctx, id))) {
+                m.write(1);
+            } catch (IOException ignored) {
+            }
+            return;
+        }
+        try (FileOutputStream out = new FileOutputStream(iconFile(ctx, id))) {
+            bm.compress(Bitmap.CompressFormat.PNG, 100, out);
+        } catch (IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            iconFile(ctx, id).delete();
+        } finally {
+            bm.recycle();
+        }
+    }
+
+    /** Muat ikon lokal (lebar maksimal maxW); null bila tidak ada. */
+    static Bitmap loadIcon(Context ctx, String id, int maxW) {
+        File f = iconFile(ctx, id);
+        if (!f.isFile()) return null;
+        try {
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(f.getPath(), o);
+            int ss = 1;
+            while (o.outWidth / (ss * 2) >= maxW) ss *= 2;
+            o.inJustDecodeBounds = false;
+            o.inSampleSize = ss;
+            return BitmapFactory.decodeFile(f.getPath(), o);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
     static void delete(Context ctx, String id) {
         //noinspection ResultOfMethodCallIgnored
         file(ctx, id).delete();
         //noinspection ResultOfMethodCallIgnored
         titleMarker(ctx, id).delete();
+        //noinspection ResultOfMethodCallIgnored
+        iconFile(ctx, id).delete();
+        //noinspection ResultOfMethodCallIgnored
+        noIconMarker(ctx, id).delete();
     }
 
     static JSONObject readSystem(GameSource s) {
@@ -153,10 +210,11 @@ final class GameCovers {
      */
     static boolean ensure(Context ctx, GameStore.Game g, GameSource s) {
         File f = file(ctx, g.id);
-        if (f.isFile() && f.length() > 0 && !needsTitle(ctx, g.id)) return true;
-        byte[] t1 = null, t2 = null;
         JSONObject sys = readSystem(s);
         byte[] key = keyOf(sys);
+        ensureIcon(ctx, g.id, s, key);
+        if (f.isFile() && f.length() > 0 && !needsTitle(ctx, g.id)) return true;
+        byte[] t1 = null, t2 = null;
         if (sys != null) {
             String a = sys.optString("title1Name", "");
             String b = sys.optString("title2Name", "");
