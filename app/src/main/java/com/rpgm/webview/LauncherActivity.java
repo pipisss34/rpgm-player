@@ -2970,6 +2970,7 @@ public class LauncherActivity extends Activity {
                 .setMessage("Game dihapus dari daftar. File di foldermu tetap ada. Data simpanan ikut dihapus.")
                 .setPositiveButton("Hapus", (d, w) -> {
                     wipeData(g);
+                    SafGameSource.clearCache(this, Uri.parse(g.uri), g.rootDoc);
                     GameCovers.delete(this, g.id);
                     GameStore.remove(this, g.id);
                     try {
@@ -3085,6 +3086,9 @@ public class LauncherActivity extends Activity {
                 GameCovers.delete(this, g.id);
                 GameCovers.ensure(this, g, s);
                 GameStore.put(this, g);
+                if (!old.uri.equals(g.uri) || !old.rootDoc.equals(g.rootDoc)) {
+                    SafGameSource.clearCache(this, Uri.parse(old.uri), old.rootDoc);
+                }
                 if (!old.uri.equals(g.uri)) {
                     try {
                         getContentResolver().releasePersistableUriPermission(Uri.parse(old.uri),
@@ -3108,6 +3112,9 @@ public class LauncherActivity extends Activity {
                 Toast.makeText(this, (relinked ? "Folder diganti: " : "Ditambahkan: ") + g.title,
                         Toast.LENGTH_SHORT).show();
             });
+            // Bangun cache indeks folder (termasuk img/pictures raksasa) sekarang
+            // di background, supaya start pertama tidak menunggu pemindaian SAF.
+            ioRun(s::prewarm);
         });
     }
 
